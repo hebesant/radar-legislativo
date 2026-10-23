@@ -1,0 +1,50 @@
+services:
+ 
+  postgres:
+    image: postgres:16-alpine
+    container_name: radar_postgres
+    restart: always
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  backend:
+    build: ./backend
+    container_name: radar_backend
+    restart: always
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=${DATABASE_URL}
+    depends_on:
+      - postgres
+    volumes:
+      - ./backend:/app 
+      
+  data-api:
+    build: ./data-api
+    container_name: radar_worker
+    restart: always
+    environment:
+      - DATABASE_URL=${DATABASE_URL}
+    depends_on:
+      - postgres
+    volumes:
+      - ./data-api:/app 
+
+  frontend:
+    build: ./frontend
+    container_name: radar_frontend
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules 
+
+volumes:
+  postgres_data:
