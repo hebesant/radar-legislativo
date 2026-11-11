@@ -2,6 +2,10 @@
 
 Repositório principal do projeto de TCC "Radar Legislativo". Este monorepo contém o frontend em React/Vite, o backend em Django, a API/Worker de extração de dados e a infraestrutura Docker.
 
+A estrutura de dados e suas migrations são administradas pelo módulo de dados.
+Consulte o [guia do módulo](data-api/README.md) e o
+[registro de decisões](docs/dados-coleta/decisoes-modelo-e-coleta.md).
+
 ## Pré-requisitos
 
 * [Docker](https://docs.docker.com/get-docker/) e Docker Compose
@@ -27,7 +31,7 @@ Repositório principal do projeto de TCC "Radar Legislativo". Este monorepo cont
    ```bash
    docker compose up -d --build
    ```
-   O Docker fará o download das imagens, criará o banco PostgreSQL na porta 5432 e iniciará os servidores do Django, Vite e Worker em segundo plano.
+   O Docker fará o download das imagens, criará o banco PostgreSQL na porta 5432 e iniciará os servidores do Django e Vite. O coletor é executado manualmente pelo perfil `coleta`, conforme o guia do módulo de dados.
 
 ## 🐍 Backend (Django)
 
@@ -69,11 +73,11 @@ O servidor Vite reflete as alterações de código instantaneamente via containe
 
 ## ⚙️ Data-API (Worker)
 
-Módulo responsável pela comunicação com a API da Câmara dos Deputados e extração de dados. O worker roda em um loop contínuo em segundo plano gerenciado pelo Docker.
+Módulo responsável pela comunicação com a API da Câmara dos Deputados e extração de dados. A primeira amostra é um comando manual, sem agendamento e sem reinício automático. Consulte o [guia do coletor](data-api/README.md) para aplicar as migrations e executar a carga.
 
-* **Visualizar logs de extração:**
+* **Visualizar logs de um serviço de coleta iniciado pelo Compose:**
   ```bash
-  docker logs -f radar_worker
+  docker compose --profile coleta logs -f data-api
   ```
 
 ## 🐳 Comandos Úteis do Docker (Rodar na raiz do projeto)

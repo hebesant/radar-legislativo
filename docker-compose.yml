@@ -29,7 +29,8 @@ services:
   data-api:
     build: ./data-api
     container_name: radar_worker
-    restart: always
+    profiles: ["coleta"]
+    restart: "no"
     environment:
       - DATABASE_URL=${DATABASE_URL}
     depends_on:
