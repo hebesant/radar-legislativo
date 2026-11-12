@@ -1,0 +1,7 @@
+export { ProposicaoCard } from './ProposicaoCard'
+export { ProposicaoResumoTab } from './ProposicaoResumoTab'
+export { RelacionadasTab } from './RelacionadasTab'
+export { SituacaoBadge } from './SituacaoBadge'
+export { TramitacoesTab } from './TramitacoesTab'
+export { VotacoesDaProposicaoTab } from './VotacoesDaProposicaoTab'
+export { rotuloProposicao } from '../situacao'

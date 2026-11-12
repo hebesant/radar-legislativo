@@ -1,0 +1,2 @@
+.pilha { display: grid; gap: var(--space-4); margin-bottom: var(--space-5); }
+.subtitulo { font-size: 1.25rem; margin-bottom: var(--space-3); }

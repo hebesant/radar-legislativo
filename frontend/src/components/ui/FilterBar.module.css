@@ -1,0 +1,6 @@
+.bar {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--space-3); align-items: end;
+  background: var(--color-surface); border-radius: var(--radius-md); box-shadow: var(--shadow-card);
+  padding: var(--space-4); margin-bottom: var(--space-4);
+}
+.actions { display: flex; gap: var(--space-2); }

@@ -1,0 +1,4 @@
+.header { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); margin-bottom: var(--space-3); }
+.title { font-size: 1.25rem; font-weight: 700; }
+.link { display: inline-flex; align-items: center; gap: var(--space-1); font-size: .9rem; font-weight: 500; text-decoration: none; }
+.link:hover { text-decoration: underline; }

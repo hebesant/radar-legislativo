@@ -1,0 +1,3 @@
+.topo { display: flex; gap: var(--space-5); align-items: flex-start; margin-bottom: var(--space-5); }
+.foto { width: 110px; height: 140px; object-fit: cover; border-radius: var(--radius-sm); flex: none; }
+@media (max-width: 560px) { .topo { flex-direction: column; } }

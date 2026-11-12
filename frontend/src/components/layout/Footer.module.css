@@ -1,0 +1,8 @@
+.footer { background: var(--color-primary); color: #fff; margin-top: var(--space-7); padding: var(--space-6) 0; }
+.inner { display: flex; justify-content: space-between; gap: var(--space-5); flex-wrap: wrap; align-items: flex-start; }
+.brand { display: flex; flex-direction: column; gap: var(--space-3); max-width: 46ch; }
+.brand p { font-size: .9rem; color: var(--color-secondary-soft); }
+.nav { display: flex; gap: var(--space-4); flex-wrap: wrap; }
+.nav a { color: #fff; text-decoration: none; font-weight: 500; }
+.nav a:hover { text-decoration: underline; }
+.footer .logoBox { background: #fff; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); width: fit-content; }

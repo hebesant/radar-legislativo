@@ -1,0 +1,6 @@
+.linha { display: grid; grid-template-columns: 110px 1fr 56px; gap: var(--space-3); align-items: center; margin: var(--space-2) 0; }
+.barra { height: 12px; background: var(--color-neutral); border-radius: var(--radius-pill); overflow: hidden; }
+.preenchimento { height: 100%; border-radius: var(--radius-pill); background: var(--color-secondary); }
+.sim { background: var(--color-success); }
+.nao { background: var(--color-danger); }
+.total { text-align: right; font-weight: 700; }

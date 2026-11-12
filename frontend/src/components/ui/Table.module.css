@@ -1,0 +1,7 @@
+.wrap { overflow-x: auto; background: var(--color-surface); border-radius: var(--radius-md); box-shadow: var(--shadow-card); }
+.table { width: 100%; border-collapse: collapse; }
+.table th, .table td { text-align: left; padding: .8rem 1rem; border-bottom: 1px solid var(--color-border); vertical-align: top; }
+.table th { font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--color-muted); background: var(--color-neutral); }
+.table tbody tr:last-child td { border-bottom: 0; }
+.table tbody tr:hover { background: #f7f9fb; }
+.largo { width: 45%; }

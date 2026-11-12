@@ -1,0 +1,5 @@
+.logo { display: inline-flex; align-items: center; gap: .6rem; color: var(--color-primary); text-decoration: none; }
+.mark { width: 40px; height: 40px; flex: none; }
+.wordmark { font-weight: 900; text-transform: uppercase; letter-spacing: .02em; line-height: 1; font-size: 1rem; }
+.lg .mark { width: 56px; height: 56px; }
+.lg .wordmark { font-size: 1.5rem; }
