@@ -3,8 +3,9 @@
 O esquema PostgreSQL aprovado está implementado em SQLAlchemy Core e migrations
 Alembic. O comando manual `amostra` coleta um conjunto limitado da API da Câmara,
 com auditoria HTTP, publicação atômica e retomada explícita. A descoberta histórica
-completa, o agendamento, as permissões por papel e a implantação na VPS continuam
-pendentes.
+completa e o agendamento continuam pendentes. A configuração de implantação e
+as permissões por conta estão preparadas e testadas localmente; a aplicação na
+VPS continua pendente. Consulte o [guia Dokploy](../docs/dados-coleta/implantacao-dokploy.md).
 
 - [Decisões de modelagem e operação](../docs/dados-coleta/decisoes-modelo-e-coleta.md).
 - [Modelo JSON](../docs/dados-coleta/Radar_Legislativo_2026-06-21T21_25_04.207Z.json).
@@ -34,7 +35,9 @@ A migration `0001` cria as 19 tabelas, 165 colunas, 27 FKs, índices e restriç�
 aprovados. O Alembic usa a tabela técnica `radar_alembic_version`, adicional às
 19 tabelas do domínio/controle. As conexões criadas pelo módulo usam UTC.
 
-As migrations não criam usuários PostgreSQL nem concedem permissões. Use uma
+As migrations Alembic isoladas não criam usuários PostgreSQL nem concedem permissões.
+O módulo `radar_data.deployment` possui comandos explícitos para provisionar
+contas e aplicar migrations com grants na implantação dedicada. Use uma
 conta apropriada à implantação, conforme a divisão de responsabilidades aprovada.
 Não iniciar o coletor com a conta privilegiada de migrations.
 
@@ -184,7 +187,10 @@ uv run --locked python -m unittest discover -s tests -v
 
 Os testes PostgreSQL são pulados sem `RADAR_TEST_DATABASE_URL`. Para executá-los,
 use **um banco exclusivo e descartável** com nome iniciado por
-`radar_schema_test`. Os testes do coletor executam `TRUNCATE` nas tabelas de dados
+`radar_schema_test`. Os testes de implantação criam e removem um banco adicional
+com sufixo `_roles` e três contas fixas em um **cluster PostgreSQL exclusivo de
+testes**, exigindo uma conta administrativa. Não use um cluster compartilhado.
+Os testes do coletor executam `TRUNCATE` nas tabelas de dados
 entre casos. O teste de ciclo de migrations remove e recria essas tabelas,
 preservando uma tabela externa criada pelo próprio teste.
 
@@ -197,8 +203,9 @@ A variável de testes é independente de `DATABASE_URL`. Nunca use o banco do
 grupo ou da VPS nesse comando. A validação inicial foi executada em PostgreSQL
 16 isolado, com dados temporários. Cobre contrato de colunas/índices, identidades,
 unicidade, FKs `RESTRICT`, valores nulos, ano zero, UTC, JSONB, restrições de coleta
-e ciclo upgrade/downgrade sem administrar uma tabela externa. A suíte completa
-com o coletor possui 26 testes e também cobre idempotência, rollback, auditoria,
+e ciclo upgrade/downgrade sem administrar uma tabela externa. A suíte do esquema
+e do coletor possui 26 testes; há mais oito testes de configuração e permissões
+de implantação (34 no total). A suíte também cobre idempotência, rollback, auditoria,
 paginação, tentativas HTTP, limites, retomada e bloqueio concorrente.
 
 Se uma `.venv` criada pelo contêiner estiver incompatível com o Python local,
@@ -211,7 +218,8 @@ uv sync --locked
 
 ## Próximo passo
 
-Preparar permissões, acesso e implantação controlada para disponibilizar a base
-ao grupo; depois ampliar a descoberta para o recorte histórico aprovado. A carga
+Aplicar na VPS a [configuração preparada](../docs/dados-coleta/implantacao-dokploy.md),
+validar rede/permissões e disponibilizar o acesso necessário ao grupo; depois
+ampliar a descoberta para o recorte histórico aprovado. A carga
 real de validação usa banco temporário, sem alterar o banco do grupo ou a VPS.
 Backups, retenção e monitoramento detalhados permanecem adiados, conforme 8.3.

@@ -6,6 +6,13 @@ A estrutura de dados e suas migrations são administradas pelo módulo de dados.
 Consulte o [guia do módulo](data-api/README.md) e o
 [registro de decisões](docs/dados-coleta/decisoes-modelo-e-coleta.md).
 
+## Implantação no Dokploy
+
+O Compose da raiz `docker-compose.yml` é de desenvolvimento. Para implantar
+apenas PostgreSQL e coletor, use [compose.dokploy.yml](compose.dokploy.yml) e siga
+o [guia de implantação dos dados](docs/dados-coleta/implantacao-dokploy.md).
+Migrations e coletas são comandos manuais; nenhum serviço de dados publica portas.
+
 ## Pré-requisitos
 
 * [Docker](https://docs.docker.com/get-docker/) e Docker Compose

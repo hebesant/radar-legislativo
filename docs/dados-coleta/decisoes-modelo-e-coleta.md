@@ -1,6 +1,6 @@
 # Decisões sobre o modelo de dados e a coleta
 
-Registro das decisões discutidas até 11/11/2026 para estruturar o banco e o coletor do Radar Legislativo. As decisões combinam as necessidades do grupo, a documentação oficial da Câmara dos Deputados e amostras consultadas da API. As amostras não comprovam completude histórica nem estabilidade permanente da fonte.
+Registro das decisões discutidas até 19/11/2026 para estruturar o banco e o coletor do Radar Legislativo. As decisões combinam as necessidades do grupo, a documentação oficial da Câmara dos Deputados e amostras consultadas da API. As amostras não comprovam completude histórica nem estabilidade permanente da fonte.
 
 O modelo correspondente está em [Radar_Legislativo_2026-06-21T21_25_04.207Z.json](./Radar_Legislativo_2026-06-21T21_25_04.207Z.json). O nome do arquivo foi preservado; sua data não representa a data desta revisão. O JSON é um modelo de esquema PostgreSQL, com metadados do diagrama, e não uma carga de dados legislativos.
 
@@ -22,12 +22,12 @@ A divisão prevista é: API da Câmara → coletor Python → PostgreSQL → bac
 | 4 | Revisão final do esquema | Ajustes estruturais registrados no JSON |
 | 5 | Controle da coleta | Auditoria, estados, bloqueio e retomada implementados para a amostra; expansão pendente |
 | 6 | Carga inicial e atualizações | Primeira amostra implementada e aferida; descoberta histórica e agendamento pendentes |
-| 7 | Integração com Django | Migrations implementadas; permissões e integração Django pendentes |
-| 8 | Preparação da VPS | Ambiente confirmado em 8.1 e acesso/permissões aprovados em 8.2; subitem 8.3 adiado por decisão do responsável; implantação pendente |
+| 7 | Integração com Django | Migrations e permissões iniciais de dados implementadas; aplicação remota e integração das contas Django pendentes |
+| 8 | Preparação da VPS | Compose e contas de dados preparados e testados localmente; implantação remota e acesso do grupo pendentes; 8.3 adiado |
 
 Antes desses oito pontos, revisamos as entidades centrais e os vínculos entre parlamentares, proposições, tramitações e votações. Essas decisões estão detalhadas a seguir.
 
-**Estado de implementação:** o esquema SQLAlchemy Core e a migration Alembic `0001` já foram criados e validados em PostgreSQL 16 temporário, conforme a seção 17. O coletor manual da primeira amostra também foi implementado e validado com dados reais, conforme a seção 18. Permissões por papel e infraestrutura de produção continuam pendentes. A validação do banco não testa a importação do JSON no editor de diagrama.
+**Estado de implementação:** o esquema SQLAlchemy Core e a migration Alembic `0001` já foram criados e validados em PostgreSQL 16 temporário, conforme a seção 17. O coletor manual da primeira amostra também foi implementado e validado com dados reais, conforme a seção 18. A configuração de implantação e as permissões por conta foram preparadas e testadas localmente (seção 19); a aplicação e validação na VPS continuam pendentes. A validação do banco não testa a importação do JSON no editor de diagrama.
 
 ## 1. Identidade do parlamentar e histórico
 
@@ -814,13 +814,13 @@ A proposta apresentada para a primeira implantação é PostgreSQL 16 com armaze
 
 Antes da escolha do Dokploy, foi proposto um Compose independente para a VPS, com túnel SSH e publicação do banco somente em loopback. Com a plataforma escolhida, o desenho foi adaptado aos seus serviços e redes em 8.2; não presumir que a opção de porta externa de um banco nativo do Dokploy seja equivalente a uma publicação restrita a loopback.
 
-A proposta atual é usar PostgreSQL como serviço de banco do Dokploy e o coletor como aplicação ou Compose próprio do módulo de dados. A [plataforma oferece bancos, Compose, logs e monitoramento](https://docs.dokploy.com/docs/core/databases). O banco do Radar deve ser independente do banco interno de controle do Dokploy; não usar as credenciais ou tabelas internas da plataforma para os dados legislativos.
+A proposta inicial era usar PostgreSQL como serviço nativo de banco do Dokploy e o coletor como aplicação ou Compose próprio. Na preparação executável de 19/11/2026, adotamos um Compose exclusivo de dados para administrar ambos pelo Dokploy, conforme a seção 19. A [plataforma oferece bancos, Compose, logs e monitoramento](https://docs.dokploy.com/docs/core/databases). O banco do Radar deve ser independente do banco interno de controle do Dokploy; não usar as credenciais ou tabelas internas da plataforma para os dados legislativos.
 
 O ambiente de implantação do coletor não deve herdar as publicações de portas, montagens do código local ou servidores de desenvolvimento do Compose existente. Usar imagens com dependências travadas e verificar a prontidão e a revisão do esquema antes de coletar. A [documentação do Compose](https://docs.docker.com/compose/how-tos/startup-order/) distingue contêiner iniciado de serviço pronto. Se for usado Compose no Dokploy, seguir suas [regras de volumes e configuração](https://docs.dokploy.com/docs/core/docker-compose), sem montar o checkout efêmero do repositório como armazenamento persistente.
 
 Para backups, distinguir o [backup da própria instalação do Dokploy](https://docs.dokploy.com/docs/core/backups) do [backup do banco PostgreSQL do Radar](https://docs.dokploy.com/docs/core/databases/backups). O primeiro não substitui o segundo. Destino externo, retenção e teste de restauração pertencem ao subitem 8.3, adiado conforme a decisão registrada abaixo; o uso do Dokploy não torna esses controles automaticamente configurados.
 
-Ubuntu LTS, uso dedicado e Dokploy são escolhas confirmadas. O acesso e as permissões foram aprovados em 8.2. O adiamento de 8.3 não impede a implementação e validação local do esquema nem a preparação técnica de 8.4; o tema deverá ser retomado antes da operação contínua com dados que o grupo precise preservar. Não foram criados Compose de produção, credenciais, agendamentos ou rotinas de backup nesta etapa. As versões instaladas e as condições reais da VPS ainda precisam ser verificadas antes da implantação.
+Ubuntu LTS, uso dedicado e Dokploy são escolhas confirmadas. O acesso e as permissões foram aprovados em 8.2. O adiamento de 8.3 não impede a implementação e validação local do esquema nem a preparação técnica de 8.4; o tema deverá ser retomado antes da operação contínua com dados que o grupo precise preservar. Na revisão inicial não foram criados Compose de produção, credenciais, agendamentos ou rotinas de backup. A seção 19 registra a preparação posterior do Compose e dos comandos de contas, sem aplicá-los à VPS. As versões instaladas e as condições reais da VPS ainda precisam ser verificadas antes da implantação.
 
 ### 8.2. Acesso ao banco e permissões
 
@@ -945,7 +945,7 @@ Os testes de integração exigem `RADAR_TEST_DATABASE_URL` com nome de banco ini
 
 ### Limites desta entrega
 
-A entrega inicial do esquema, isoladamente, não implementava os comportamentos do coletor. A seção 18 registra a implementação posterior da amostra. Agendamento, contas PostgreSQL, privilégios de 8.2 e models não gerenciados do Django permanecem pendentes.
+A entrega inicial do esquema, isoladamente, não implementava os comportamentos do coletor. A seção 18 registra a implementação posterior da amostra. Agendamento e aplicação remota permanecem pendentes; a preparação das contas e privilégios foi adicionada posteriormente na seção 19. A integração Django evolui separadamente sob responsabilidade do backend.
 
 Não foram carregados dados da Câmara no banco do grupo. Os testes do esquema utilizaram dados locais temporários; a validação seguinte do coletor também utilizou banco descartável. O subitem 8.3 permanece adiado.
 
@@ -975,6 +975,24 @@ A suíte completa passou com 26 testes em PostgreSQL 16 temporário. Além dos t
 
 Uma carga real da API da Câmara concluiu os seis itens com sucesso: 585 requisições e 1.892 registros de domínio inseridos em aproximadamente dez minutos. Foram obtidos 404 parlamentares, 140 proposições e 399 votos, além de cadastros, históricos e associações necessários. Esses números descrevem esta amostra e não a completude das legislaturas. A repetição local das mesmas respostas reais concluiu os seis itens sem qualquer inserção, atualização ou desativação adicional e sem alteração nas contagens. Essa repetição usou respostas arquivadas, sem novas chamadas à Câmara. A imagem Docker foi construída e seu comando foi validado. Toda a execução ocorreu em PostgreSQL temporário; o banco do grupo e a VPS não foram alterados.
 
+## 19. Preparação executável da implantação no Dokploy
+
+Em 19/11/2026, após o responsável confirmar a reinstalação/configuração do Dokploy com acesso restrito pelo firewall e túnel SSH, preparamos a implantação do módulo de dados. Não houve acesso remoto pela ferramenta nem aplicação destas alterações à VPS. A versão exata do Ubuntu instalado ainda precisa ser conferida; a versão do Dokploy exibida anteriormente foi v0.31.4, sem presumir que seja a versão final reinstalada.
+
+O arquivo [compose.dokploy.yml](../../compose.dokploy.yml) usa o modo Docker Compose do Dokploy, com PostgreSQL 16 persistente e contêiner do coletor disponível para comandos manuais. Essa escolha substitui a proposta de banco nativo do painel por um Compose próprio para banco e coletor, mantendo o PostgreSQL do Radar separado do banco interno da plataforma. O Compose local de desenvolvimento foi preservado; backend e frontend não integram esta implantação.
+
+Nenhum serviço publica portas ou monta o checkout sobre o código da imagem. O volume nomeado do PostgreSQL persiste entre recriações, condicionado à preservação do projeto/volume. O coletor inicia em espera, sem fazer requisições ou aplicar migrations. As tarefas de provisionamento e migration ficam no perfil manual `administracao`, executado com `run` na ordem documentada; não habilitar esse perfil como conjunto de serviços permanentes.
+
+O módulo [radar_data.deployment](../../data-api/radar_data/deployment.py) provisiona contas separadas: `radar_admin` administra o cluster dedicado; `radar_migracao` é proprietária dos objetos Alembic; `radar_coletor` pode consultar/inserir/atualizar as 19 tabelas, utilizar sequências e consultar a revisão; `radar_api` consulta somente as 15 tabelas de domínio. Não são concedidos DELETE/TRUNCATE ao coletor, DDL às contas de execução ou leitura dos quatro conjuntos operacionais à API. A conta da API ainda não cobre escrita nas tabelas próprias do Django; essa divisão será completada com o responsável pelo backend.
+
+As concessões são reaplicadas por lista explícita, junto das migrations na mesma transação, sem expor por default tabelas futuras. As contas não recebem superuser, CREATEDB, CREATEROLE ou associação a papéis privilegiados. O provisionamento recusa contas homônimas não identificadas como pertencentes à implantação e não altera proprietários de objetos existentes. Uma verificação de prontidão testa a revisão e os privilégios do coletor. A coordenação impede migrations durante uma coleta com propriedade ativa.
+
+Os quatro segredos são configurados no Environment do Dokploy, com exemplos vazios em [deploy/dados/.env.example](../../deploy/dados/.env.example), sem credenciais reais versionadas. O coletor recebe somente sua própria senha. A URL é montada pelo programa, tratando caracteres especiais como dados. O comando de operação não imprime senhas nos erros tratados. Credenciais administrativas continuam acessíveis ao administrador do host/painel, que controla Docker.
+
+A suíte completa passou com 34 testes em PostgreSQL 16 descartável. Os oito testes novos cobrem configuração de credenciais, URL com caracteres especiais, coleta completa com usuário restrito, proibições reais de DDL/exclusão, leitura da API sem acesso operacional, preservação de tabelas externas, permissões privadas de tabelas futuras, bloqueio durante coleta, reaplicação de provisionamento e recusa de conta não reconhecida. A imagem foi construída e o Compose validado localmente, incluindo provisionamento/migrations em contêineres, usuário não root, filesystem somente leitura, ausência de carga no startup e persistência de dados após recriar o PostgreSQL. O passo a passo de configuração, comandos e limites está no [guia de implantação](implantacao-dokploy.md).
+
+O firewall limita a exposição, mas não comprova por si só a resolução do incidente reportado pela Hetzner. Teste e declaração de abuso pertencem ao operador e não foram executados por estes scripts. Não incorporamos exclusões, restaurações ou procedimentos de reset do servidor aos comandos de implantação.
+
 ## Limitações e próximos passos
 
 O modelo possui **19 tabelas e 27 relacionamentos** nesta revisão. Além da validação do JSON, o esquema SQLAlchemy e a migration inicial foram executados e testados em PostgreSQL 16 temporário. O coletor manual também foi testado com respostas simuladas e dados reais; as políticas da carga histórica precisam ser ampliadas para além desse escopo.
@@ -993,4 +1011,4 @@ Permanecem pendentes:
 - Subitem 8.3 explicitamente adiado: política de backups, retenção dos corpos e monitoramento; proposta preservada como referência, sem aprovação de parâmetros ou alteração estrutural do JSON.
 - Mapeamento detalhado das situações legislativas e implantação/validação na VPS, correspondentes à implementação e ao subitem 8.4.
 
-O subitem **8.3 — backups, retenção e monitoramento está adiado** por decisão do responsável. **O esquema, a migration inicial e o coletor manual da primeira amostra estão implementados e validados localmente.** O próximo foco é preparar permissões, acesso e implantação controlada para disponibilizar a base ao grupo. O subitem 8.4 permanece pendente; versão exata do Ubuntu e instalação/versão do Dokploy serão verificadas antes da implantação. As decisões dos pontos 1 a 7 e de 8.1/8.2 permanecem registradas; agendamento e descoberta histórica completa continuam pendentes; bloqueios e retomada já existem para a amostra.
+O subitem **8.3 — backups, retenção e monitoramento está adiado** por decisão do responsável. **O esquema, a migration inicial e o coletor manual da primeira amostra estão implementados e validados localmente.** O próximo foco é aplicar a configuração preparada na VPS, conferir portas/permissões e disponibilizar o acesso necessário ao grupo. Contas individuais, encaminhamento em loopback e contas próprias de escrita/migrations Django continuam pendentes. O subitem 8.4 tem preparação local concluída e validação remota pendente; versão exata do Ubuntu e versão final do Dokploy serão verificadas na implantação. As decisões dos pontos 1 a 7 e de 8.1/8.2 permanecem registradas; agendamento e descoberta histórica completa continuam pendentes; bloqueios e retomada já existem para a amostra.
