@@ -68,6 +68,7 @@ class DeploymentPostgreSQLTests(unittest.TestCase):
                 "RADAR_DB_MIGRATION_PASSWORD": "migration-only-configuration-20261119",
                 "RADAR_DB_COLLECTOR_PASSWORD": "collector-only-configuration-20261119",
                 "RADAR_DB_API_PASSWORD": "api-only-configuration-20261119",
+                "RADAR_DB_DJANGO_MIGRATION_PASSWORD": "django-migration-only-configuration-20261119",
             },
         )
         cls.environment.start()
@@ -79,6 +80,7 @@ class DeploymentPostgreSQLTests(unittest.TestCase):
             cls.migration = d.engine_for("migration")
             cls.collector = d.engine_for("collector")
             cls.api = d.engine_for("api")
+            cls.django_migration = d.engine_for("django_migration")
             d.migrate(cls.migration)
             cls.result = asyncio.run(
                 run_sample(
@@ -98,7 +100,7 @@ class DeploymentPostgreSQLTests(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        for name in ["migration", "collector", "api", "owner"]:
+        for name in ["migration", "django_migration", "collector", "api", "owner"]:
             engine = getattr(cls, name, None)
             if engine is not None:
                 engine.dispose()
@@ -210,3 +212,35 @@ class DeploymentPostgreSQLTests(unittest.TestCase):
                     "COMMENT ON ROLE {} IS 'radar-legislativo:deployment:v1'",
                     d.ROLES["api"],
                 )
+
+    def test_django_schema_is_writable_only_by_its_accounts(self):
+        with self.django_migration.begin() as c:
+            c.exec_driver_sql(
+                "CREATE TABLE radar_app.auth_demo (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, nome text)"
+            )
+        with self.api.begin() as c:
+            c.exec_driver_sql("INSERT INTO radar_app.auth_demo (nome) VALUES ('teste')")
+            c.exec_driver_sql("UPDATE radar_app.auth_demo SET nome='alterado'")
+            self.assertEqual(
+                c.scalar(sa.text("SELECT nome FROM radar_app.auth_demo")), "alterado"
+            )
+            c.exec_driver_sql("DELETE FROM radar_app.auth_demo")
+        self.denied(self.api, "ALTER TABLE radar_app.auth_demo ADD COLUMN proibida int")
+        self.denied(self.collector, "SELECT * FROM radar_app.auth_demo")
+        self.denied(
+            self.migration, "ALTER TABLE radar_app.auth_demo ADD COLUMN proibida int"
+        )
+        self.denied(
+            self.django_migration,
+            "ALTER TABLE public.proposicao ADD COLUMN proibida int",
+        )
+        self.denied(self.django_migration, "CREATE TABLE public.proibida (id int)")
+
+        with self.django_migration.begin() as c:
+            c.exec_driver_sql("CREATE TABLE radar_app.django_migrations (id int)")
+        d.provision(self.owner)
+        self.denied(self.api, "DELETE FROM radar_app.django_migrations")
+        with self.api.connect() as c:
+            self.assertEqual(
+                c.scalar(sa.text("SELECT count(*) FROM radar_app.django_migrations")), 0
+            )

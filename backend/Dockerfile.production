@@ -1,0 +1,25 @@
+FROM python:3.12-slim AS build
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
+WORKDIR /app
+ENV UV_PROJECT_ENVIRONMENT=/opt/venv
+COPY pyproject.toml uv.lock ./
+RUN uv sync --frozen --no-dev
+COPY . .
+# collectstatic não acessa o banco; estas credenciais fictícias não são de runtime.
+RUN DJANGO_SETTINGS_MODULE=core.settings_production \
+    DATABASE_URL=postgresql://unused:unused@localhost/unused \
+    DJANGO_SECRET_KEY=build-only-key-which-is-not-a-runtime-secret-and-is-long-enough \
+    DJANGO_ALLOWED_HOSTS=localhost \
+    /opt/venv/bin/python manage.py collectstatic --noinput
+
+FROM python:3.12-slim
+WORKDIR /app
+ENV PATH=/opt/venv/bin:$PATH \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    DJANGO_SETTINGS_MODULE=core.settings_production
+COPY --from=build /opt/venv /opt/venv
+COPY --from=build /app /app
+USER 10001:10001
+EXPOSE 8000
+CMD ["gunicorn", "core.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "2", "--threads", "2", "--timeout", "60", "--worker-tmp-dir", "/tmp", "--access-logfile", "-", "--error-logfile", "-"]

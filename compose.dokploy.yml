@@ -1,4 +1,4 @@
-# Exclusivo para o módulo de dados. No Dokploy, selecionar Docker Compose (não Stack).
+# Implantação do Radar Legislativo (dados, backend e frontend). No Dokploy, selecionar Docker Compose (não Stack).
 x-dados: &dados
   build:
     context: ./data-api
@@ -29,6 +29,37 @@ x-conexao: &conexao
   RADAR_DB_NAME: radar_db
   PYTHONDONTWRITEBYTECODE: "1"
   PYTHONUNBUFFERED: "1"
+
+x-backend: &backend
+  build:
+    context: ./backend
+    dockerfile: Dockerfile.production
+  init: true
+  read_only: true
+  tmpfs:
+    - /tmp:size=64m,mode=1777
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  mem_limit: 512m
+  cpus: 1.0
+  pids_limit: 128
+  depends_on:
+    postgres:
+      condition: service_healthy
+  networks: [dados, web]
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+x-django: &django
+  <<: *conexao
+  DJANGO_DEBUG: "false"
+  DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Defina DJANGO_SECRET_KEY exclusiva no Dokploy}
+  DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,backend,${DJANGO_ALLOWED_HOSTS:-fluxushub.com.br}
+  DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-https://fluxushub.com.br}
+  API_LEITURA_PUBLICA: ${API_LEITURA_PUBLICA:-true}
 
 services:
   postgres:
@@ -77,6 +108,7 @@ services:
       RADAR_DB_MIGRATION_PASSWORD: ${RADAR_DB_MIGRATION_PASSWORD:?Defina RADAR_DB_MIGRATION_PASSWORD no Dokploy}
       RADAR_DB_COLLECTOR_PASSWORD: ${RADAR_DB_COLLECTOR_PASSWORD:?Defina RADAR_DB_COLLECTOR_PASSWORD no Dokploy}
       RADAR_DB_API_PASSWORD: ${RADAR_DB_API_PASSWORD:?Defina RADAR_DB_API_PASSWORD no Dokploy}
+      RADAR_DB_DJANGO_MIGRATION_PASSWORD: ${RADAR_DB_DJANGO_MIGRATION_PASSWORD:?Defina RADAR_DB_DJANGO_MIGRATION_PASSWORD no Dokploy}
 
   migrar:
     <<: *dados
@@ -86,8 +118,62 @@ services:
       <<: *conexao
       RADAR_DB_MIGRATION_PASSWORD: ${RADAR_DB_MIGRATION_PASSWORD:?Defina RADAR_DB_MIGRATION_PASSWORD no Dokploy}
 
+  backend:
+    <<: *backend
+    restart: unless-stopped
+    environment:
+      <<: *django
+      RADAR_DB_USER: radar_api
+      RADAR_DB_PASSWORD: ${RADAR_DB_API_PASSWORD:?Defina RADAR_DB_API_PASSWORD no Dokploy}
+    healthcheck:
+      test: [CMD, /opt/venv/bin/python, -c, "import urllib.request; r=urllib.request.Request('http://127.0.0.1:8000/api/saude/', headers={'X-Forwarded-Proto':'https'}); urllib.request.urlopen(r, timeout=5)"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  migrar-backend:
+    <<: *backend
+    profiles: [administracao]
+    restart: "no"
+    command: [/opt/venv/bin/python, manage.py, migrar_implantacao]
+    environment:
+      <<: *django
+      RADAR_DB_USER: radar_django_migracao
+      RADAR_DB_PASSWORD: ${RADAR_DB_DJANGO_MIGRATION_PASSWORD:?Defina RADAR_DB_DJANGO_MIGRATION_PASSWORD no Dokploy}
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.production
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 64
+    networks: [web]
+    depends_on:
+      backend:
+        condition: service_started
+    healthcheck:
+      test: [CMD, wget, -q, --spider, http://127.0.0.1:8080/healthz]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
 networks:
   dados:
+  web:
 
 volumes:
   dados_postgres:

@@ -1,7 +1,9 @@
 # Implantação inicial dos dados no Dokploy
 
-Esta entrega prepara PostgreSQL 16 e o coletor manual. Não implanta Django ou
-frontend, não agenda coletas e não modifica a VPS automaticamente.
+Este guia detalha a parte de dados. O Compose agora também inclui Django e
+frontend: siga primeiro o [guia completo de implantação](../implantacao-dokploy.md),
+que contém o domínio, as variáveis novas e a migration Django. Nenhuma operação
+é aplicada automaticamente à VPS por estes arquivos.
 
 ## Antes de implantar
 
@@ -16,7 +18,7 @@ frontend, não agenda coletas e não modifica a VPS automaticamente.
 
 ## Desenho da implantação
 
-Usaremos um serviço **Docker Compose** exclusivo para dados dentro do Dokploy,
+Usaremos um serviço **Docker Compose** para o Radar dentro do Dokploy,
 com o arquivo [`compose.dokploy.yml`](../../compose.dokploy.yml) da raiz. Selecionar
 **Compose**, não **Stack**: usamos build local e perfis de operações manuais.
 O Compose de desenvolvimento `docker-compose.yml` continua separado.
@@ -32,6 +34,8 @@ Radar nativo no painel para esta mesma implantação.
 | `coletor` | Imagem do módulo de dados, disponível para comandos manuais; fica em espera ao iniciar |
 | `preparar` | Perfil `administracao`: provisiona as contas e restringe privilégios |
 | `migrar` | Perfil `administracao`: aplica Alembic e as permissões por tabela |
+| `backend` / `frontend` | Django/Gunicorn e React/Nginx, configurados no guia completo |
+| `migrar-backend` | Perfil `administracao`: migrations Django no schema radar_app |
 
 A rede `dados` é própria deste Compose; não há conexão automática à
 `dokploy-network`, nem montagem do socket Docker, código local ou diretório do
@@ -55,7 +59,7 @@ banco nem implementa a política de backups/monitoramento adiada em 8.3.
 
 ## Credenciais e permissões
 
-No **Environment** do serviço Compose no Dokploy, cadastrar os quatro nomes de
+No **Environment** do serviço Compose no Dokploy, cadastrar os cinco nomes de
 [`deploy/dados/.env.example`](../../deploy/dados/.env.example). Gerar cada senha
 separadamente, por exemplo no computador do administrador:
 
@@ -63,7 +67,7 @@ separadamente, por exemplo no computador do administrador:
 openssl rand -hex 32
 ```
 
-Executar quatro vezes, salvar os valores em um gerenciador de senhas e cadastrar
+Executar cinco vezes, salvar os valores em um gerenciador de senhas e cadastrar
 um valor diferente por variável. Não colocar senhas em commit, comandos com
 argumentos literais, tickets ou prints do painel. O módulo exige pelo menos
 24 caracteres e recusa senhas iguais no provisionamento.
@@ -73,16 +77,18 @@ argumentos literais, tickets ou prints do painel. O módulo exige pelo menos
 | `radar_admin` | `RADAR_DB_ADMIN_PASSWORD` | Administração do cluster dedicado e provisionamento; não usar na aplicação |
 | `radar_migracao` | `RADAR_DB_MIGRATION_PASSWORD` | Proprietária dos objetos Alembic, com CREATE no schema public; sem superuser/CREATEDB/CREATEROLE |
 | `radar_coletor` | `RADAR_DB_COLLECTOR_PASSWORD` | SELECT/INSERT/UPDATE nas 19 tabelas e USAGE/SELECT nas sequências; somente SELECT na revisão Alembic |
-| `radar_api` | `RADAR_DB_API_PASSWORD` | SELECT apenas nas 15 tabelas do domínio; sem acesso às quatro tabelas operacionais ou à revisão Alembic |
+| `radar_api` | `RADAR_DB_API_PASSWORD` | SELECT nas 15 tabelas do domínio e escrita nas tabelas da aplicação em radar_app; sem auditoria/DDL |
+| `radar_django_migracao` | `RADAR_DB_DJANGO_MIGRATION_PASSWORD` | Proprietária do schema radar_app; sem DDL nos objetos Alembic |
 
-O contêiner persistente `coletor` recebe somente sua própria senha. As outras
-ficam nos serviços manuais de administração; `postgres` recebe apenas a senha
-administrativa. Um administrador do host/Dokploy pode inspecionar a configuração
+O contêiner persistente `coletor` recebe somente sua própria senha. As contas
+de migrations ficam nos serviços manuais; o backend recebe apenas a credencial
+da API, e `postgres` recebe a administrativa. Um administrador do host/Dokploy pode inspecionar a configuração
 Docker; essa separação limita o que cada aplicação recebe, não restringe o
 administrador da plataforma.
 
-Não há DELETE, TRUNCATE, DDL, administração de contas ou possibilidade de assumir
-a conta de migrations para o coletor/API. O provisionamento revoga os privilégios
+O coletor não tem DELETE/TRUNCATE/DDL. A API não tem escrita nos dados
+legislativos; pode alterar/excluir registros da aplicação em radar_app. Nenhuma
+conta de execução pode administrar contas ou assumir o papel de migrations. O provisionamento revoga os privilégios
 públicos de conexão, temporários e criação no banco/schema dedicado. Por isso
 não deve ser executado em um banco compartilhado com outros projetos.
 
@@ -94,9 +100,8 @@ pelo comando `migrar` para reaplicar a lista atualizada de permissões. A migrat
 e suas concessões são confirmadas na mesma transação. Um advisory lock impede
 concorrência com outra migration/provisionamento e com uma coleta em andamento.
 
-As contas Django para migrations e escrita em suas próprias tabelas ainda serão
-preparadas com o responsável pelo backend. **`radar_api` é leitura do domínio,
-não uma credencial pronta para autenticação/sessões do Django.** Contas individuais
+As contas e o schema Django foram acrescentados na ampliação da implantação.
+**`radar_api` permanece leitura do domínio e recebe escrita somente em radar_app.** Contas individuais
 e o encaminhamento do banco em loopback/túnel continuam uma etapa separada;
 nenhuma porta PostgreSQL precisa ser aberta ao público para isso.
 
@@ -105,15 +110,15 @@ nenhuma porta PostgreSQL precisa ser aberta ao público para isso.
 1. Criar projeto `Radar Legislativo`, ambiente de implantação e serviço **Compose**.
 2. Conectar a fonte GitHub, selecionar o repositório e a branch desejada.
 3. Usar o caminho **`compose.dokploy.yml`**, com checkout completo do monorepo.
-4. Cadastrar as quatro variáveis no Environment e manter habilitada a criação do
+4. Cadastrar as cinco senhas, DJANGO_SECRET_KEY e as configurações de domínio no Environment e manter habilitada a criação do
    arquivo `.env` pelo Dokploy. Não cadastrar DATABASE_URL de desenvolvimento.
-5. Não configurar domínios/portas para esses serviços e manter Auto Deploy
+5. Para os serviços de dados, não configurar domínios/portas e manter Auto Deploy
    desligado durante a preparação. Conectar o GitHub não exige publicar a porta
    3000. Webhooks futuros precisam de uma URL pública HTTPS protegida e acessível
    ao GitHub; o túnel local não é um destino público de webhook. Se a fonte Git
    usar SSH, a regra de saída atual não libera TCP 22: preferir clone HTTPS nesta
    etapa ou revisar explicitamente o destino de saída necessário.
-6. Fazer o primeiro deploy manual. Apenas `postgres` e `coletor` iniciam; nenhuma
+6. Fazer o primeiro deploy manual. PostgreSQL, coletor, backend e frontend iniciam; nenhuma
    migration, criação de contas ou carga é disparada pelo startup.
 
 O deploy deve construir a imagem a partir de `data-api/Dockerfile`. O contêiner
@@ -153,7 +158,8 @@ de prosseguir. As labels `com.docker.compose.project.working_dir` e
 usados; conferir esses caminhos com a instalação concreta do Dokploy.
 
 O primeiro comando retorna sucesso quando as contas estão provisionadas; o
-segundo aplica `0001` e os grants. Use `run` na ordem indicada; não use
+segundo aplica `0001` e os grants. Na implantação completa, executar em seguida
+`migrar-backend`, conforme o guia principal. Use `run` na ordem indicada; não use
 `up` com o perfil `administracao`, que poderia iniciar operações em paralelo. Se houver erro, não iniciar a coleta. O
 PostgreSQL oficial só usa POSTGRES_PASSWORD para inicializar um volume vazio:
 alterar Environment não troca automaticamente a senha administrativa de um banco

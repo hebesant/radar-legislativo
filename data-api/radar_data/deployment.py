@@ -20,12 +20,14 @@ ROLES = {
     "migration": "radar_migracao",
     "collector": "radar_coletor",
     "api": "radar_api",
+    "django_migration": "radar_django_migracao",
 }
 PASSWORDS = {
     "admin": "RADAR_DB_ADMIN_PASSWORD",
     "migration": "RADAR_DB_MIGRATION_PASSWORD",
     "collector": "RADAR_DB_COLLECTOR_PASSWORD",
     "api": "RADAR_DB_API_PASSWORD",
+    "django_migration": "RADAR_DB_DJANGO_MIGRATION_PASSWORD",
 }
 ROLE_MARKER = "radar-legislativo:deployment:v1"
 
@@ -59,7 +61,7 @@ def provision(engine):
     """Cria contas do banco dedicado; não assume propriedade de objetos existentes."""
     secrets = [connection_url(kind).password for kind in PASSWORDS]
     if len(set(secrets)) != len(secrets):
-        raise ValueError("As quatro senhas precisam ser diferentes.")
+        raise ValueError("As cinco senhas precisam ser diferentes.")
     with engine.begin() as c:
         c.execute(sa.text("SELECT pg_advisory_xact_lock(1846362201)"))
         existing = c.execute(
@@ -108,7 +110,54 @@ def provision(engine):
             execute(c, "REVOKE ALL ON SCHEMA public FROM {}", role)
             execute(c, "GRANT USAGE ON SCHEMA public TO {}", role)
         execute(c, "GRANT CREATE ON SCHEMA public TO {}", ROLES["migration"])
-        # Não conceder leitura genérica por default: tabelas futuras podem ser operacionais.
+        # Django administra somente radar_app; os dados legislativos seguem no public.
+        app_owner = c.scalar(
+            sa.text(
+                "SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='radar_app'"
+            )
+        )
+        if app_owner is not None and app_owner != ROLES["django_migration"]:
+            raise ValueError("O schema radar_app já existe com outro proprietário.")
+        if app_owner is None:
+            execute(
+                c, "CREATE SCHEMA radar_app AUTHORIZATION {}", ROLES["django_migration"]
+            )
+        c.exec_driver_sql("REVOKE ALL ON SCHEMA radar_app FROM PUBLIC")
+        execute(c, "GRANT USAGE ON SCHEMA radar_app TO {}", ROLES["api"])
+        execute(
+            c,
+            "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA radar_app TO {}",
+            ROLES["api"],
+        )
+        execute(
+            c,
+            "GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA radar_app TO {}",
+            ROLES["api"],
+        )
+        execute(
+            c,
+            "ALTER DEFAULT PRIVILEGES FOR ROLE {} IN SCHEMA radar_app GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO {}",
+            ROLES["django_migration"],
+            ROLES["api"],
+        )
+        execute(
+            c,
+            "ALTER DEFAULT PRIVILEGES FOR ROLE {} IN SCHEMA radar_app GRANT USAGE, SELECT ON SEQUENCES TO {}",
+            ROLES["django_migration"],
+            ROLES["api"],
+        )
+        if c.scalar(sa.text("SELECT to_regclass('radar_app.django_migrations')")):
+            execute(
+                c,
+                "REVOKE ALL ON TABLE radar_app.django_migrations FROM {}",
+                ROLES["api"],
+            )
+            execute(
+                c,
+                "GRANT SELECT ON TABLE radar_app.django_migrations TO {}",
+                ROLES["api"],
+            )
+        # Não conceder leitura genérica no public: tabelas futuras podem ser operacionais.
 
 
 def grant_tables(c):

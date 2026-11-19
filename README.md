@@ -9,8 +9,8 @@ Consulte o [guia do módulo](data-api/README.md) e o
 ## Implantação no Dokploy
 
 O Compose da raiz `docker-compose.yml` é de desenvolvimento. Para implantar
-apenas PostgreSQL e coletor, use [compose.dokploy.yml](compose.dokploy.yml) e siga
-o [guia de implantação dos dados](docs/dados-coleta/implantacao-dokploy.md).
+PostgreSQL, coletor, Django e frontend, use [compose.dokploy.yml](compose.dokploy.yml)
+e siga o [guia de implantação](docs/implantacao-dokploy.md).
 Migrations e coletas são comandos manuais; nenhum serviço de dados publica portas.
 
 ## Pré-requisitos

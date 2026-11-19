@@ -19,7 +19,7 @@ export class ApiError extends Error {
 }
 
 function montarUrl(path: string, params?: Params) {
-  const u = new URL(`${BASE_URL}${path}`)
+  const u = new URL(`${BASE_URL}${path}`, window.location.origin)
   Object.entries(params ?? {}).forEach(([k, v]) => {
     if (v !== undefined && v !== null && v !== '') u.searchParams.set(k, String(v))
   })

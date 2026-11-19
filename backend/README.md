@@ -162,3 +162,16 @@ pulado quando `docs/` não está disponível (por exemplo, dentro do contêiner)
 - `managed = False` não impede escrita pelo ORM; em produção, a conta do banco
   usada pela API deve ter apenas leitura nas tabelas legislativas (ponto 8.2 do
   [registro de decisões](../docs/dados-coleta/decisoes-modelo-e-coleta.md)).
+
+
+## Implantação no Dokploy
+
+A imagem de produção usa `Dockerfile.production`, Gunicorn e WhiteNoise; o
+Dockerfile original permanece para desenvolvimento. O Compose de implantação
+configura `core.settings_production`, DEBUG desligado, HTTPS/cookies seguros e
+segredos em runtime. Consulte o [guia de implantação](../docs/implantacao-dokploy.md).
+
+As tabelas Django ficam no schema `radar_app`, com migration pela conta
+`radar_django_migracao`. A conta `radar_api` pode escrever nesse schema e somente
+consultar o domínio legislativo no `public`, sem ler a auditoria. O serviço
+manual `migrar-backend` aplica migrations; o startup do servidor não as executa.

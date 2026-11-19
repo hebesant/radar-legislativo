@@ -5,7 +5,8 @@ Alembic. O comando manual `amostra` coleta um conjunto limitado da API da Câmar
 com auditoria HTTP, publicação atômica e retomada explícita. A descoberta histórica
 completa e o agendamento continuam pendentes. A configuração de implantação e
 as permissões por conta estão preparadas e testadas localmente; a aplicação na
-VPS continua pendente. Consulte o [guia Dokploy](../docs/dados-coleta/implantacao-dokploy.md).
+VPS continua pendente. Consulte o [guia completo Dokploy](../docs/implantacao-dokploy.md)
+e o [detalhamento dos dados](../docs/dados-coleta/implantacao-dokploy.md).
 
 - [Decisões de modelagem e operação](../docs/dados-coleta/decisoes-modelo-e-coleta.md).
 - [Modelo JSON](../docs/dados-coleta/Radar_Legislativo_2026-06-21T21_25_04.207Z.json).
@@ -188,7 +189,7 @@ uv run --locked python -m unittest discover -s tests -v
 Os testes PostgreSQL são pulados sem `RADAR_TEST_DATABASE_URL`. Para executá-los,
 use **um banco exclusivo e descartável** com nome iniciado por
 `radar_schema_test`. Os testes de implantação criam e removem um banco adicional
-com sufixo `_roles` e três contas fixas em um **cluster PostgreSQL exclusivo de
+com sufixo `_roles` e quatro contas fixas em um **cluster PostgreSQL exclusivo de
 testes**, exigindo uma conta administrativa. Não use um cluster compartilhado.
 Os testes do coletor executam `TRUNCATE` nas tabelas de dados
 entre casos. O teste de ciclo de migrations remove e recria essas tabelas,
@@ -204,8 +205,8 @@ grupo ou da VPS nesse comando. A validação inicial foi executada em PostgreSQL
 16 isolado, com dados temporários. Cobre contrato de colunas/índices, identidades,
 unicidade, FKs `RESTRICT`, valores nulos, ano zero, UTC, JSONB, restrições de coleta
 e ciclo upgrade/downgrade sem administrar uma tabela externa. A suíte do esquema
-e do coletor possui 26 testes; há mais oito testes de configuração e permissões
-de implantação (34 no total). A suíte também cobre idempotência, rollback, auditoria,
+e do coletor possui 26 testes; há mais nove testes de configuração e permissões
+de implantação (35 no total). A suíte também cobre idempotência, rollback, auditoria,
 paginação, tentativas HTTP, limites, retomada e bloqueio concorrente.
 
 Se uma `.venv` criada pelo contêiner estiver incompatível com o Python local,
