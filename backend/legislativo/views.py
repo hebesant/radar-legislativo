@@ -1,15 +1,17 @@
 """Endpoints somente leitura dos dados legislativos."""
 
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import Count, Exists, Max, OuterRef, Q
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import viewsets
-from rest_framework.decorators import action
+from rest_framework.decorators import action, api_view
 from rest_framework.generics import get_object_or_404
+from rest_framework.response import Response
 
 from . import filtros, serializers
 from .models import (
     Legislatura,
     Parlamentar,
+    ParlamentarLegislatura,
     ParlamentarHistorico,
     Partido,
     Proposicao,
@@ -32,6 +34,8 @@ class LeituraViewSet(viewsets.ReadOnlyModelViewSet):
     queryset_base = None
     filtros_por_acao: dict = {}
     ordenacao_por_acao: dict = {}
+    # Nome público do campo de ordenação -> coluna real (ver core.paginacao).
+    ordenacao_alias: dict = {}
 
     @property
     def queryset(self):
@@ -121,8 +125,9 @@ class ParlamentarViewSet(LeituraViewSet):
     }
     ordenacao_por_acao = {
         "list": ["nome", "id"],
-        "proposicoes": ["id", "ano", "numero"],
+        "proposicoes": ["id", "ano", "numero", "data_apresentacao"],
     }
+    ordenacao_alias = {"data_apresentacao": "data_apresentacao_original"}
 
     def get_serializer_class(self):
         if self.action == "retrieve":
@@ -191,8 +196,15 @@ class ProposicaoViewSet(LeituraViewSet):
     queryset_base = Proposicao.objects.all()
     filtros_por_acao = {"list": filtros.ProposicaoFiltro}
     ordenacao_por_acao = {
-        "list": ["id", "ano", "numero", "sigla_tipo"],
-        "tramitacoes": ["sequencia"],
+        "list": ["id", "ano", "numero", "sigla_tipo", "data_apresentacao"],
+        "tramitacoes": ["sequencia", "data_hora"],
+    }
+    # A Câmara envia datas sem fuso; o instante UTC fica nulo e o texto original
+    # (ISO "AAAA-MM-DDTHH:MM") é o que permite ordenar cronologicamente.
+    ordenacao_alias = {
+        "data_apresentacao": "data_apresentacao_original",
+        # Mesmo horário: desempata pela sequência da Câmara.
+        "data_hora": ["data_hora_original", "sequencia"],
     }
 
     def get_queryset(self):
@@ -205,6 +217,25 @@ class ProposicaoViewSet(LeituraViewSet):
         if self.action == "retrieve":
             return serializers.ProposicaoDetalheSerializer
         return serializers.ProposicaoResumoSerializer
+
+    @extend_schema(
+        summary="Tipos de proposição presentes na base",
+        description=(
+            "Siglas existentes nas proposições coletadas, com a descrição recebida "
+            "e o total. Útil para montar o filtro `sigla_tipo`. Lista sem paginação."
+        ),
+        tags=["Proposições"],
+        responses=serializers.ProposicaoTipoSerializer(many=True),
+    )
+    @action(detail=False, methods=["get"], pagination_class=None, filter_backends=[])
+    def tipos(self, request):
+        linhas = (
+            Proposicao.objects.order_by()
+            .values("sigla_tipo")
+            .annotate(descricao_tipo=Max("descricao_tipo"), total=Count("id"))
+            .order_by("-total", "sigla_tipo")
+        )
+        return Response(serializers.ProposicaoTipoSerializer(linhas, many=True).data)
 
     @extend_schema(
         summary="Tramitações da proposição",
@@ -316,3 +347,42 @@ class VotacaoViewSet(LeituraViewSet):
             .order_by("nome_parlamentar", "id")
         )
         return self.listar(queryset, serializers.VotoSerializer)
+
+
+# ---------------------------------------------------------------------------
+# Estatísticas
+# ---------------------------------------------------------------------------
+
+
+@extend_schema(
+    summary="Totais da base",
+    description=(
+        "Contagens gerais para o painel inicial. Votos consideram apenas os "
+        "correntes (`ativo = true`). `por_legislatura` conta parlamentares por "
+        "legislatura em que constam."
+    ),
+    tags=["Estatísticas"],
+    responses=serializers.EstatisticasSerializer,
+)
+@api_view(["GET"])
+def estatisticas(request):
+    por_legislatura = (
+        ParlamentarLegislatura.objects.order_by()
+        .values("legislatura_id")
+        .annotate(parlamentares=Count("parlamentar_id", distinct=True))
+        .order_by("-legislatura_id")
+    )
+    dados = {
+        "proposicoes": Proposicao.objects.count(),
+        "parlamentares": Parlamentar.objects.count(),
+        "votacoes": Votacao.objects.count(),
+        "votos": Voto.correntes.count(),
+        "partidos": Partido.objects.count(),
+        "temas": Tema.objects.count(),
+        "legislaturas": Legislatura.objects.count(),
+        "por_legislatura": [
+            {"legislatura": linha["legislatura_id"], "parlamentares": linha["parlamentares"]}
+            for linha in por_legislatura
+        ],
+    }
+    return Response(serializers.EstatisticasSerializer(dados).data)
