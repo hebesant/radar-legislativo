@@ -41,7 +41,7 @@ export function VotacaoDetalhePage() {
       {votos.error && <ErrorState erro={votos.error} />}
       {votos.data && (lista.length === 0 ? <EmptyState /> : (
         <>
-          <Table linhas={lista} chave={(x) => `${x.nome_parlamentar}-${x.parlamentar?.id}-${x.tipo_voto}`} colunas={[
+          <Table linhas={lista} chave={(x, i) => (x.parlamentar ? `p${x.parlamentar.id}` : `s${i}`)} colunas={[
             { titulo: 'Parlamentar', render: (x) => x.parlamentar ? <Link to={`/parlamentares/${x.parlamentar.id}`}>{texto(x.nome_parlamentar)}</Link> : texto(x.nome_parlamentar) },
             { titulo: 'Partido', render: (x) => texto(x.sigla_partido) },
             { titulo: 'UF', render: (x) => texto(x.sigla_uf) },

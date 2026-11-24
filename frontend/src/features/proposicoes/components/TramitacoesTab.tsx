@@ -1,6 +1,6 @@
 import { EmptyState, ErrorState, LoadingState, Table } from '@/components/ui'
 import { itensDe } from '@/lib/api/types'
-import { formatarDataHora, texto } from '@/lib/format'
+import { dataDaFonte, formatarDataHora, texto } from '@/lib/format'
 import { useTramitacoes } from '../hooks'
 
 export function TramitacoesTab({ id }: { id: number }) {
@@ -11,7 +11,7 @@ export function TramitacoesTab({ id }: { id: number }) {
   if (!linhas.length) return <EmptyState />
   return (
     <Table linhas={linhas} chave={(t) => t.sequencia} colunas={[
-      { titulo: 'Data', render: (t) => formatarDataHora(t.data_hora) },
+      { titulo: 'Data', render: (t) => formatarDataHora(dataDaFonte(t.data_hora, t.data_hora_original)) },
       { titulo: 'Órgão', render: (t) => texto(t.sigla_orgao) },
       { titulo: 'Tramitação', render: (t) => texto(t.descricao_tramitacao) },
       { titulo: 'Despacho', render: (t) => texto(t.despacho), largo: true },

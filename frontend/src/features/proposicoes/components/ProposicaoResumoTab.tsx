@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { Badge, Card, DetailList } from '@/components/ui'
-import { formatarData, texto } from '@/lib/format'
+import { dataDaFonte, formatarData, texto } from '@/lib/format'
 import type { ProposicaoDetalhe } from '../types'
 import { SituacaoBadge } from './SituacaoBadge'
 
@@ -12,7 +12,7 @@ export function ProposicaoResumoTab({ proposicao: p }: { proposicao: ProposicaoD
       <div style={{ marginTop: 'var(--space-4)' }}>
         <DetailList itens={[
           { rotulo: 'Situação', valor: <SituacaoBadge descricao={p.descricao_situacao} /> },
-          { rotulo: 'Apresentação', valor: formatarData(p.data_apresentacao) },
+          { rotulo: 'Apresentação', valor: formatarData(dataDaFonte(p.data_apresentacao, p.data_apresentacao_original)) },
           { rotulo: 'Palavras-chave', valor: texto(p.keywords) },
           { rotulo: 'Temas', valor: p.temas.length ? p.temas.map((t) => <Badge key={t.cod} tone="info">{texto(t.nome)}</Badge>) : '—' },
           {

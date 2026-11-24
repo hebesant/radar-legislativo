@@ -13,6 +13,12 @@ export function situacaoTone(descricao: string | null): BadgeTone {
   return 'neutral'
 }
 
+/**
+ * Rótulo "PL 3287/2012". Proposições acessórias (pareceres, emendas…) chegam com
+ * ano = 0; pelo contrato de dados, 0 não é exibido como ano convencional.
+ */
 export function rotuloProposicao(p: { sigla_tipo: string; numero: number | null; ano: number | null }): string {
-  return `${p.sigla_tipo} ${p.numero ?? '—'}/${p.ano ?? '—'}`
+  const base = `${p.sigla_tipo} ${p.numero ?? '—'}`
+  if (p.ano === 0) return base
+  return `${base}/${p.ano ?? '—'}`
 }

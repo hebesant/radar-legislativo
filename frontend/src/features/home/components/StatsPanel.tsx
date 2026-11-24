@@ -1,25 +1,20 @@
 import { SectionHeader, StatCard } from '@/components/ui'
 import { useApi } from '@/hooks/useApi'
-import { totalDe } from '@/lib/api/types'
-import type { Pagina } from '@/lib/api/types'
 import { formatarNumero } from '@/lib/format'
+import type { Estatisticas } from '../types'
 import styles from './StatsPanel.module.css'
 
-function Contador({ rotulo, detalhe, path, to }: { rotulo: string; detalhe: string; path: string; to?: string }) {
-  const { data, loading, error } = useApi<Pagina<unknown>>(path, { itens: 1 })
-  const valor = loading ? '…' : error ? '—' : formatarNumero(totalDe(data))
-  return <StatCard valor={valor} rotulo={rotulo} detalhe={detalhe} to={to} />
-}
-
 export function StatsPanel() {
+  const { data, loading, error } = useApi<Estatisticas>('/estatisticas/')
+  const valor = (n: number | undefined) => (loading ? '…' : error || n === undefined ? '—' : formatarNumero(n))
   return (
     <section>
       <SectionHeader titulo="Números gerais" />
       <div className={styles.grid}>
-        <Contador rotulo="Proposições" detalhe="Na base coletada" path="/proposicoes/" to="/proposicoes" />
-        <Contador rotulo="Parlamentares" detalhe="Com cadastro" path="/parlamentares/" to="/parlamentares" />
-        <Contador rotulo="Votações" detalhe="Plenário e comissões" path="/votacoes/" to="/votacoes" />
-        <Contador rotulo="Partidos" detalhe="Registrados" path="/partidos/" />
+        <StatCard valor={valor(data?.proposicoes)} rotulo="Proposições" detalhe="Na base coletada" to="/proposicoes" />
+        <StatCard valor={valor(data?.parlamentares)} rotulo="Parlamentares" detalhe="Com cadastro" to="/parlamentares" />
+        <StatCard valor={valor(data?.votacoes)} rotulo="Votações" detalhe="Plenário e comissões" to="/votacoes" />
+        <StatCard valor={valor(data?.partidos)} rotulo="Partidos" detalhe="Registrados" />
       </div>
     </section>
   )

@@ -11,7 +11,8 @@ export interface Coluna<T> {
 interface TableProps<T> {
   colunas: Coluna<T>[]
   linhas: T[]
-  chave: (linha: T) => string | number
+  /** Chave React da linha; recebe também o índice para linhas sem identificador único. */
+  chave: (linha: T, indice: number) => string | number
 }
 
 export function Table<T>({ colunas, linhas, chave }: TableProps<T>) {
@@ -22,8 +23,8 @@ export function Table<T>({ colunas, linhas, chave }: TableProps<T>) {
           <tr>{colunas.map((c) => <th key={c.titulo} className={c.largo ? styles.largo : undefined}>{c.titulo}</th>)}</tr>
         </thead>
         <tbody>
-          {linhas.map((l) => (
-            <tr key={chave(l)}>
+          {linhas.map((l, i) => (
+            <tr key={chave(l, i)}>
               {colunas.map((c) => <td key={c.titulo} className={c.largo ? styles.largo : undefined}>{c.render(l)}</td>)}
             </tr>
           ))}

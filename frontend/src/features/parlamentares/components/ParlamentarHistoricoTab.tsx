@@ -1,6 +1,6 @@
 import { EmptyState, ErrorState, LoadingState, Table } from '@/components/ui'
 import { itensDe } from '@/lib/api/types'
-import { formatarDataHora, texto } from '@/lib/format'
+import { dataDaFonte, formatarDataHora, texto } from '@/lib/format'
 import { useHistorico } from '../hooks'
 
 export function ParlamentarHistoricoTab({ id }: { id: number }) {
@@ -12,7 +12,7 @@ export function ParlamentarHistoricoTab({ id }: { id: number }) {
   return (
     <Table linhas={linhas} chave={(h) => h.id} colunas={[
       { titulo: 'Legislatura', render: (h) => h.legislatura },
-      { titulo: 'Data', render: (h) => formatarDataHora(h.data_hora) },
+      { titulo: 'Data', render: (h) => formatarDataHora(dataDaFonte(h.data_hora, h.data_hora_original)) },
       { titulo: 'Partido', render: (h) => texto(h.sigla_partido) },
       { titulo: 'UF', render: (h) => texto(h.sigla_uf) },
       { titulo: 'Situação', render: (h) => texto(h.situacao) },
