@@ -9,7 +9,7 @@ import { useVotacoes } from '../hooks'
 const POR_PAGINA = 20
 
 export function VotacoesPage() {
-  const { valores, pagina, aplicar, irParaPagina } = useFiltros(['data_inicio', 'data_fim', 'sigla_orgao', 'aprovacao'])
+  const { valores, pagina, aplicar, irParaPagina } = useFiltros(['data_inicio', 'data_fim', 'sigla_orgao', 'aprovacao', 'ordering'])
   const { data, loading, error } = useVotacoes({ ...valores, pagina, itens: POR_PAGINA })
   const lista = itensDe(data)
 
@@ -30,12 +30,18 @@ export function VotacoesPage() {
       {error && <ErrorState erro={error} />}
       {data && (lista.length === 0 ? <EmptyState /> : (
         <>
-          <Table linhas={lista} chave={(v) => v.id} colunas={[
-            { titulo: 'Data', render: (v) => formatarData(v.data) },
-            { titulo: 'Órgão', render: (v) => texto(v.sigla_orgao) },
-            { titulo: 'Descrição', render: (v) => <Link to={`/votacoes/${v.id}`}>{texto(v.descricao)}</Link>, largo: true },
-            { titulo: 'Resultado', render: (v) => <VotacaoStatusBadge aprovacao={v.aprovacao} /> },
-          ]} />
+          <Table
+            linhas={lista}
+            chave={(v) => v.id}
+            ordering={valores.ordering}
+            onOrdering={(o) => aplicar({ ...valores, ordering: o })}
+            colunas={[
+              { titulo: 'Data', render: (v) => formatarData(v.data), ordenarPor: 'data' },
+              { titulo: 'Órgão', render: (v) => texto(v.sigla_orgao), ordenarPor: 'sigla_orgao' },
+              { titulo: 'Descrição', render: (v) => <Link to={`/votacoes/${v.id}`}>{texto(v.descricao)}</Link>, largo: true },
+              { titulo: 'Resultado', render: (v) => <VotacaoStatusBadge aprovacao={v.aprovacao} /> },
+            ]}
+          />
           <Pagination pagina={pagina} total={totalDe(data)} porPagina={POR_PAGINA} onChange={irParaPagina} />
         </>
       ))}
