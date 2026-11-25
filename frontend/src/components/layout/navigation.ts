@@ -5,5 +5,6 @@ export const NAV_ITEMS: NavItem[] = [
   { to: '/', rotulo: 'Início', end: true },
   { to: '/proposicoes', rotulo: 'Proposições' },
   { to: '/parlamentares', rotulo: 'Parlamentares' },
+  { to: '/partidos', rotulo: 'Partidos' },
   { to: '/votacoes', rotulo: 'Votações' },
 ]

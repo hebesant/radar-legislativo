@@ -1,5 +1,7 @@
 import type { ParlamentarResumo } from '@/features/parlamentares/types'
 
+export interface Tema { cod: number; nome: string | null }
+
 export interface ProposicaoResumo {
   id: number
   sigla_tipo: string

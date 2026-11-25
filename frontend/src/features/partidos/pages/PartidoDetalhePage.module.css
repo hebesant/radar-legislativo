@@ -1,0 +1,6 @@
+.topo { display: flex; gap: var(--space-5); align-items: center; margin-bottom: var(--space-5); }
+.logo { width: 96px; height: 96px; object-fit: contain; border-radius: var(--radius-sm); background: var(--color-neutral); padding: var(--space-2); flex: none; }
+.secao { margin-top: var(--space-5); }
+.nota { color: var(--color-muted); font-size: .9rem; margin-bottom: var(--space-4); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--space-4); }
+@media (max-width: 560px) { .topo { flex-direction: column; align-items: flex-start; } }

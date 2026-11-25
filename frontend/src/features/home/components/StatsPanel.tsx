@@ -19,7 +19,7 @@ export function StatsPanel() {
         <Contador rotulo="Proposições" detalhe="Na base coletada" path="/proposicoes/" to="/proposicoes" />
         <Contador rotulo="Parlamentares" detalhe="Com cadastro" path="/parlamentares/" to="/parlamentares" />
         <Contador rotulo="Votações" detalhe="Plenário e comissões" path="/votacoes/" to="/votacoes" />
-        <Contador rotulo="Partidos" detalhe="Registrados" path="/partidos/" />
+        <Contador rotulo="Partidos" detalhe="Registrados" path="/partidos/" to="/partidos" />
       </div>
     </section>
   )

@@ -5,3 +5,7 @@
 .table tbody tr:last-child td { border-bottom: 0; }
 .table tbody tr:hover { background: #f7f9fb; }
 .largo { width: 45%; }
+.sortable { cursor: pointer; user-select: none; white-space: nowrap; }
+.sortable:hover { color: var(--color-primary, #2563eb); }
+.sortIcon { margin-left: .3em; opacity: .5; font-style: normal; }
+.sortable:hover .sortIcon, .table th[aria-sort] .sortIcon { opacity: 1; }
