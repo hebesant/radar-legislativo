@@ -43,7 +43,7 @@ export function VotacaoDetalhePage() {
         <>
           <Table
             linhas={lista}
-            chave={(x) => `${x.nome_parlamentar}-${x.parlamentar?.id}-${x.tipo_voto}`}
+            chave={(x, i) => (x.parlamentar ? `p${x.parlamentar.id}` : `s${i}`)}
             ordering={valores.ordering}
             onOrdering={(o) => aplicar({ ...valores, ordering: o })}
             colunas={[

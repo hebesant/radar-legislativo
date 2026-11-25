@@ -11,6 +11,16 @@ export function formatarDataHora(valor: string | null | undefined): string {
   return Number.isNaN(d.getTime()) ? valor : d.toLocaleString('pt-BR')
 }
 
+/**
+ * Data a exibir para campos da Câmara que têm instante UTC + texto original.
+ * A Câmara costuma enviar horários sem fuso; nesse caso o coletor grava o
+ * instante como null e preserva só o original ("AAAA-MM-DDTHH:MM"), que é
+ * exibido como horário local da fonte, sem conversão.
+ */
+export function dataDaFonte(instante: string | null | undefined, original: string | null | undefined): string | null {
+  return instante || original || null
+}
+
 export function formatarNumero(valor: number): string {
   return valor.toLocaleString('pt-BR')
 }

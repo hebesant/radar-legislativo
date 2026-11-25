@@ -94,6 +94,8 @@ ordem decrescente).
 | Rota | Filtros |
 |---|---|
 | `/api/saude/` | — (pública, verifica o banco) |
+| `/api/estatisticas/` | — (totais da base; sem paginação) |
+| `/api/proposicoes/tipos/` | — (siglas presentes na base com total; sem paginação) |
 | `/api/legislaturas/`, `/{id}/` | — |
 | `/api/partidos/`, `/{id}/` | — |
 | `/api/temas/`, `/{cod}/` | — |
@@ -114,6 +116,9 @@ ordem decrescente).
 - Campos `*_original` trazem o texto recebido da Câmara; o instante UTC
   correspondente é `null` quando o fuso não foi confirmado.
 - `ano = 0` é devolvido como recebido.
+- `?ordering=data_apresentacao` (proposições) e `?ordering=data_hora`
+  (tramitações) ordenam pelo texto original, pois o instante UTC costuma ser
+  nulo (a Câmara não informa o fuso). O front exibe o original nesse caso.
 - `aprovacao: null` não é rejeição; `?aprovacao=false` não inclui votações nulas.
 - Votação: `objetos_possiveis` (candidatos) e `proposicoes_afetadas` são listas
   distintas; nenhuma proposição é apresentada como objeto confirmado.

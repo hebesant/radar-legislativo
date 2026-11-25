@@ -13,7 +13,8 @@ export interface Coluna<T> {
 interface TableProps<T> {
   colunas: Coluna<T>[]
   linhas: T[]
-  chave: (linha: T) => string | number
+  /** Chave React da linha; recebe também o índice para linhas sem identificador único. */
+  chave: (linha: T, indice: number) => string | number
   /** Valor atual de ordering (ex.: '-data'). Controlado externamente quando fornecido. */
   ordering?: string
   /** Chamado quando o usuário clica num cabeçalho ordenável. Recebe o novo valor de ordering. */
@@ -66,8 +67,8 @@ export function Table<T>({ colunas, linhas, chave, ordering: orderingExterno, on
           </tr>
         </thead>
         <tbody>
-          {linhas.map((l) => (
-            <tr key={chave(l)}>
+          {linhas.map((l, i) => (
+            <tr key={chave(l, i)}>
               {colunas.map((c) => <td key={c.titulo} className={c.largo ? styles.largo : undefined}>{c.render(l)}</td>)}
             </tr>
           ))}

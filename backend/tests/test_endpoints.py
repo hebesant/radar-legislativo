@@ -220,3 +220,63 @@ def test_sub_rota_com_pai_inexistente(api):
     resposta = api.get("/api/votacoes/nao-existe/votos/?tipo_voto=Sim")
     assert resposta.status_code == 404
     assert resposta.json()["erro"]["codigo"] == "nao_encontrado"
+
+
+# ---------------------------------------------------------------------------
+# Datas sem fuso, tipos e estatísticas
+# ---------------------------------------------------------------------------
+
+
+def test_ordenacao_por_data_apresentacao_usa_texto_original(api):
+    # Na base real o instante UTC é nulo (a Câmara não informa o fuso);
+    # a ordenação cronológica precisa funcionar mesmo assim.
+    assert ids(api.get("/api/proposicoes/?ordering=-data_apresentacao")) == [2443113, 2344938, 535373]
+    assert ids(api.get("/api/proposicoes/?ordering=data_apresentacao")) == [535373, 2344938, 2443113]
+
+
+def test_ordenacao_por_data_nas_proposicoes_do_parlamentar(api):
+    assert api.get("/api/parlamentares/100/proposicoes/?ordering=-data_apresentacao").status_code == 200
+
+
+def test_tramitacoes_ordenadas_por_data(api):
+    resposta = api.get("/api/proposicoes/535373/tramitacoes/?ordering=-data_hora")
+    assert [t["sequencia"] for t in resposta.json()["results"]] == [2, 1]
+
+
+def test_tipos_de_proposicao(api):
+    resposta = api.get("/api/proposicoes/tipos/")
+    assert resposta.status_code == 200
+    assert {t["sigla_tipo"]: t["total"] for t in resposta.json()} == {"PL": 1, "PEC": 1, "PRL": 1}
+
+
+def test_estatisticas(api):
+    resposta = api.get("/api/estatisticas/")
+    assert resposta.status_code == 200
+    dados = resposta.json()
+    assert dados["proposicoes"] == 3
+    assert dados["parlamentares"] == 2
+    assert dados["votacoes"] == 2
+    assert dados["votos"] == 4  # o voto inativo não conta
+    assert dados["partidos"] == 2
+    assert dados["por_legislatura"] == [
+        {"legislatura": 57, "parlamentares": 2},
+        {"legislatura": 56, "parlamentares": 1},
+    ]
+
+
+def test_estatisticas_exige_login_sem_leitura_publica(cliente):
+    assert cliente.get("/api/estatisticas/").status_code == 401
+
+
+def test_tramitacoes_no_mesmo_horario_desempatam_pela_sequencia(api):
+    from legislativo.models import Proposicao, ProposicaoTramitacao
+
+    pl = Proposicao.objects.get(id=535373)
+    # Mesmo horário, sequências fora da ordem de inserção (caso real das seq. 110/111).
+    for seq in (11, 10):
+        ProposicaoTramitacao.objects.create(
+            proposicao=pl, sequencia=seq, data_hora_original="2013-01-01T10:00", sigla_orgao="PLEN",
+            cod_tipo_tramitacao="100", descricao_tramitacao="Despacho",
+        )
+    resposta = api.get("/api/proposicoes/535373/tramitacoes/?ordering=data_hora")
+    assert [t["sequencia"] for t in resposta.json()["results"]] == [1, 2, 10, 11]

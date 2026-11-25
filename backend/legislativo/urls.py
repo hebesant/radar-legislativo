@@ -1,3 +1,4 @@
+from django.urls import path
 from rest_framework.routers import DefaultRouter
 
 from . import views
@@ -11,4 +12,7 @@ router.register("parlamentares", views.ParlamentarViewSet, basename="parlamentar
 router.register("proposicoes", views.ProposicaoViewSet, basename="proposicao")
 router.register("votacoes", views.VotacaoViewSet, basename="votacao")
 
-urlpatterns = router.urls
+urlpatterns = [
+    path("estatisticas/", views.estatisticas, name="estatisticas"),
+    *router.urls,
+]

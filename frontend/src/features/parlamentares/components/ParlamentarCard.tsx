@@ -1,4 +1,5 @@
 import { Card } from '@/components/ui'
+import { texto } from '@/lib/format'
 import type { ParlamentarResumo } from '../types'
 import styles from './ParlamentarCard.module.css'
 
@@ -8,7 +9,7 @@ export function ParlamentarCard({ parlamentar }: { parlamentar: ParlamentarResum
       {parlamentar.url_foto
         ? <img className={styles.foto} src={parlamentar.url_foto} alt="" loading="lazy" />
         : <div className={styles.semFoto} />}
-      <span className={styles.nome}>{parlamentar.nome}</span>
+      <span className={styles.nome}>{texto(parlamentar.nome)}</span>
     </Card>
   )
 }

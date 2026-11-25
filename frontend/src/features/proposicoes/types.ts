@@ -39,3 +39,5 @@ export interface Tramitacao {
   regime: string | null
   ultimo_relator: ParlamentarResumo | null
 }
+/** GET /proposicoes/tipos/ — siglas presentes na base (lista sem paginação). */
+export interface ProposicaoTipo { sigla_tipo: string; descricao_tipo: string | null; total: number }

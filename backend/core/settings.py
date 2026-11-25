@@ -182,7 +182,7 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_FILTER_BACKENDS": [
         "django_filters.rest_framework.DjangoFilterBackend",
-        "rest_framework.filters.OrderingFilter",
+        "core.paginacao.OrdenacaoComAlias",
     ],
     "DEFAULT_PAGINATION_CLASS": "core.paginacao.PaginacaoPadrao",
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",

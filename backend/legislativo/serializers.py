@@ -312,3 +312,30 @@ class VotoDoParlamentarSerializer(serializers.ModelSerializer):
             "sigla_partido",
             "sigla_uf",
         ]
+
+
+# ---------------------------------------------------------------------------
+# Agregações
+# ---------------------------------------------------------------------------
+
+
+class ProposicaoTipoSerializer(serializers.Serializer):
+    sigla_tipo = serializers.CharField()
+    descricao_tipo = serializers.CharField(allow_null=True)
+    total = serializers.IntegerField()
+
+
+class ParlamentaresPorLegislaturaSerializer(serializers.Serializer):
+    legislatura = serializers.IntegerField()
+    parlamentares = serializers.IntegerField()
+
+
+class EstatisticasSerializer(serializers.Serializer):
+    proposicoes = serializers.IntegerField()
+    parlamentares = serializers.IntegerField()
+    votacoes = serializers.IntegerField()
+    votos = serializers.IntegerField(help_text="Somente votos correntes.")
+    partidos = serializers.IntegerField()
+    temas = serializers.IntegerField()
+    legislaturas = serializers.IntegerField()
+    por_legislatura = ParlamentaresPorLegislaturaSerializer(many=True)
