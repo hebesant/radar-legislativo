@@ -32,7 +32,7 @@ export function FilterBar({ campos, valores, onAplicar }: FilterBarProps) {
     >
       {campos.map((c) =>
         c.tipo === 'select' ? (
-          <SelectField key={c.nome} name={c.nome} label={c.rotulo} opcoes={c.opcoes ?? []} defaultValue={valores[c.nome]} />
+          <SelectField key={`${c.nome}-${c.opcoes?.length ?? 0}`} name={c.nome} label={c.rotulo} opcoes={c.opcoes ?? []} defaultValue={valores[c.nome]} />
         ) : (
           <TextField key={c.nome} name={c.nome} label={c.rotulo} type={c.tipo ?? 'text'} defaultValue={valores[c.nome]} />
         ),

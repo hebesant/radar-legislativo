@@ -1,0 +1,1 @@
+export { PartidoCard } from './PartidoCard'
