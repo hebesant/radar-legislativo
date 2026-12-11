@@ -57,8 +57,8 @@ x-django: &django
   <<: *conexao
   DJANGO_DEBUG: "false"
   DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Defina DJANGO_SECRET_KEY exclusiva no Dokploy}
-  DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,backend,${DJANGO_ALLOWED_HOSTS:-fluxushub.com.br}
-  DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-https://fluxushub.com.br}
+  DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,backend,${DJANGO_ALLOWED_HOSTS:-radarlegislativo.app.br}
+  DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-https://radarlegislativo.app.br}
   API_LEITURA_PUBLICA: ${API_LEITURA_PUBLICA:-true}
 
 services:

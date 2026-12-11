@@ -78,7 +78,7 @@ export default defineConfig([
 ## Implantação no Dokploy
 
 `Dockerfile.production` executa `npm ci` e o build, servido por Nginx na porta
-interna 8080, sem Vite em runtime. O domínio é `https://fluxushub.com.br`;
+interna 8080, sem Vite em runtime. O site usa `https://radarlegislativo.app.br`.
 `VITE_API_URL=/api` fica fixado no build de produção. Nginx encaminha API, admin
 e estáticos Django ao backend interno. Abertura direta de rotas React usa o
 fallback da SPA. Não colocar senhas ou outras credenciais em variáveis VITE_.

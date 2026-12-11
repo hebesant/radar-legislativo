@@ -8,11 +8,10 @@ Ele inclui PostgreSQL, coletor, backend Django e frontend React. Não usar o
 
 | Endereço | Uso |
 |---|---|
-| `https://fluxushub.com.br` | Site do Radar |
-| `https://fluxushub.com.br/api/` | API Django pelo mesmo domínio |
-| `https://fluxushub.com.br/admin/` | Administração Django |
+| `https://radarlegislativo.app.br` | Site do Radar |
+| `https://radarlegislativo.app.br/api/` | API Django pelo mesmo domínio |
+| `https://radarlegislativo.app.br/admin/` | Administração Django |
 | `painel.fluxushub.com.br` | Reservado para o painel Dokploy, configuração separada |
-| `api.fluxushub.com.br` | Desnecessário nesta versão; não precisa criar DNS/domínio |
 
 O Traefik do Dokploy encaminha o domínio do site ao serviço `frontend`, porta
 interna **8080**. O Nginx serve o build do React, permite abrir rotas da SPA
@@ -45,8 +44,8 @@ RADAR_DB_COLLECTOR_PASSWORD=
 RADAR_DB_API_PASSWORD=
 RADAR_DB_DJANGO_MIGRATION_PASSWORD=
 DJANGO_SECRET_KEY=
-DJANGO_ALLOWED_HOSTS=fluxushub.com.br
-DJANGO_CSRF_TRUSTED_ORIGINS=https://fluxushub.com.br
+DJANGO_ALLOWED_HOSTS=radarlegislativo.app.br
+DJANGO_CSRF_TRUSTED_ORIGINS=https://radarlegislativo.app.br
 API_LEITURA_PUBLICA=true
 ```
 
@@ -143,18 +142,20 @@ com atualização coordenada dos models Django. Não usar `makemigrations legisl
 
 Após a preparação:
 
-1. Criar um registro DNS **A** de `fluxushub.com.br` para o IPv4 atual da VPS.
+1. Criar um registro DNS **A** de `radarlegislativo.app.br` para o IPv4 atual da VPS.
    Criar AAAA apenas se IPv6 estiver configurado e testado.
 2. No serviço Compose, abrir **Domains → Add Domain** e selecionar:
-   - Host: `fluxushub.com.br`.
+   - Host: `radarlegislativo.app.br`.
    - Serviço: **frontend**.
    - Porta do contêiner: **8080**.
    - Caminho: `/`, sem remoção de prefixo.
    - HTTPS habilitado, certificado Let's Encrypt e redirecionamento HTTP→HTTPS.
-3. Conferir o Preview Compose. Antes da emissão do certificado, liberar entrada
+3. Atualizar `DJANGO_ALLOWED_HOSTS` e `DJANGO_CSRF_TRUSTED_ORIGINS` no **Environment**
+   com os valores da seção de configuração, pois o painel sobrescreve os padrões do Compose.
+4. Conferir o Preview Compose. Antes da emissão do certificado, liberar entrada
    TCP **80 e 443** no firewall da Hetzner. Manter SSH restrito e **3000 fechada ao público**.
-4. Implantar a configuração de domínio e conferir a emissão do certificado HTTPS.
-5. Testar `/`, abertura direta de `/parlamentares`, `/api/saude/`,
+5. Implantar a configuração de domínio e conferir a emissão do certificado HTTPS.
+6. Testar `/`, abertura direta de `/parlamentares`, `/api/saude/`,
    `/api/proposicoes/`, `/admin/login/` e o CSS do admin.
 
 O backend confia no cabeçalho de protocolo recebido pelo proxy privado. Não
