@@ -49,14 +49,17 @@ class SampleData:
         key = (resource, target)
         if key in self.known or key in self.bundle.resolved:
             return False
-        self.targets.add(key)
+        self.count_target(resource, target)
+        return True
+
+    def count_target(self, resource, target):
+        self.targets.add((resource, target))
         if len(self.targets) > self.max_targets:
             raise CollectionError(
                 "limite_dependencias",
                 "Limite de alvos atingido; dependências pendentes.",
                 status="interrompido",
             )
-        return True
 
     async def detail(self, resource, identifier):
         data = await self.api.fetch(f"{resource}/{identifier}")

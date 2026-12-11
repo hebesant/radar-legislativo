@@ -5,11 +5,13 @@ import asyncio
 import json
 import logging
 import sys
+from datetime import date
 
 import sqlalchemy as sa
 from radar_data.database import create_database_engine
+from radar_data.historical import HistoricalScope
 from radar_data.identity import CollectionError
-from radar_data.sample import SampleConfig, run_sample
+from radar_data.sample import SampleConfig, run_collection
 
 
 def main(argv=None):
@@ -18,9 +20,18 @@ def main(argv=None):
     sample = commands.add_parser(
         "amostra", help="Carrega uma amostra limitada da API da Câmara."
     )
-    sample.add_argument("--retomar", type=int, metavar="EXECUCAO_ID")
-    sample.add_argument("--max-requisicoes", type=int, default=5000)
-    sample.add_argument("--max-segundos", type=float, default=7200)
+    historical = commands.add_parser(
+        "historico", help="Carrega o recorte histórico de produção da Câmara."
+    )
+    for command in (sample, historical):
+        command.add_argument("--retomar", type=int, metavar="EXECUCAO_ID")
+        command.add_argument("--max-requisicoes", type=int, default=5000)
+        command.add_argument("--max-segundos", type=float, default=7200)
+        command.add_argument("--max-alvos", type=int, default=10000)
+    historical.add_argument("--legislaturas", type=int, nargs="+")
+    historical.add_argument("--tipos", type=str.upper, nargs="+")
+    historical.add_argument("--inicio", type=date.fromisoformat, metavar="AAAA-MM-DD")
+    historical.add_argument("--fim", type=date.fromisoformat, metavar="AAAA-MM-DD")
     args = parser.parse_args(argv)
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s"
@@ -29,10 +40,31 @@ def main(argv=None):
     engine = None
     try:
         config = SampleConfig(
-            max_requests=args.max_requisicoes, max_seconds=args.max_segundos
+            max_requests=args.max_requisicoes, max_seconds=args.max_segundos,
+            max_targets=args.max_alvos,
         )
+        scope = None
+        if args.command == "historico":
+            options = {
+                name: getattr(args, name)
+                for name in ("legislaturas", "tipos", "inicio", "fim")
+                if getattr(args, name) is not None
+            }
+            if args.retomar is not None and options:
+                parser.error(
+                    "A retomada usa o recorte original. Informe somente o ID e os limites operacionais."
+                )
+            defaults = HistoricalScope()
+            scope = HistoricalScope(
+                tuple(options.get("legislaturas", defaults.legislatures)),
+                tuple(options.get("tipos", defaults.types)),
+                args.inicio,
+                args.fim,
+            )
         engine = create_database_engine()
-        result = asyncio.run(run_sample(engine, config, origin=args.retomar))
+        result = asyncio.run(
+            run_collection(engine, config, historical=scope, origin=args.retomar)
+        )
         print(json.dumps(result, ensure_ascii=False))
         return 0 if result["status"] == "sucesso" else 1
     except (CollectionError, ValueError) as error:

@@ -1,4 +1,4 @@
-"""Auditoria persistente e publicação atômica de uma unidade da amostra."""
+"""Auditoria persistente e publicação atômica de uma unidade de coleta."""
 
 import uuid
 from urllib.parse import parse_qs, urlsplit
@@ -35,6 +35,7 @@ class Bundle:
         self.rows = {name: {} for name in KEYS}
         self.snapshots = []
         self.resolved = set()
+        self.tasks = []
 
     def add(self, name, row):
         key = tuple(row[k] for k in KEYS[name])
@@ -52,11 +53,7 @@ class Bundle:
 
 
 class CollectionStore:
-    """Uma conexão dedicada mantém o lock global da amostra até o encerramento.
-
-    O lock conservador cobre todas as tabelas escritas pelo modo amostra, inclusive
-    dependências compartilhadas. Não é um executor genérico de tarefas paralelas.
-    """
+    """Uma sessão mantém o lock de escrita compartilhado com a amostra e migrations."""
 
     def __init__(self, connection):
         self.connection = connection
@@ -68,6 +65,7 @@ class CollectionStore:
         self.sequence = 0
         self.backend_pid = None
         self.owns_lock = False
+        self.cooldowns = None
 
     def acquire(self):
         with self.connection.begin():
@@ -76,7 +74,7 @@ class CollectionStore:
             ):
                 raise CollectionError(
                     "amostra_ocupada",
-                    "Já existe uma amostra em processamento.",
+                    "Já existe uma coleta em processamento.",
                     status="falha",
                 )
             self.owns_lock = True
@@ -118,7 +116,7 @@ class CollectionStore:
             except sa.exc.DBAPIError:
                 self.connection.invalidate()
 
-    def start_execution(self, parameters, version, origin=None):
+    def start_execution(self, parameters, version, origin=None, *, initial_tasks=None):
         self.assert_owner()
         with self.connection.begin():
             if origin is not None:
@@ -131,10 +129,22 @@ class CollectionStore:
                     .mappings()
                     .one_or_none()
                 )
-                if old is None or old["parametros"].get("perfil") != "amostra-v1":
+                if old is None or old["parametros"].get("perfil") != parameters["perfil"]:
                     raise CollectionError(
-                        "origem_invalida", "Origem não é uma execução de amostra."
+                        "origem_invalida", "Origem não pertence ao mesmo perfil de coleta."
                     )
+                if initial_tasks is not None:
+                    successor = self.connection.scalar(
+                        sa.select(s.coleta_execucao.c.id)
+                        .where(s.coleta_execucao.c.origem_execucao_id == origin)
+                        .order_by(s.coleta_execucao.c.id.desc())
+                        .limit(1)
+                    )
+                    if successor is not None:
+                        raise CollectionError(
+                            "origem_superada",
+                            f"A execução {origin} já foi retomada. Siga a partir da execução {successor}.",
+                        )
                 if old["status"] == "em_execucao":
                     active = list(
                         self.connection.scalars(
@@ -178,7 +188,7 @@ class CollectionStore:
                             nivel="aviso",
                             etapa="gravacao",
                             codigo="execucao_orfa",
-                            mensagem="Execução sem proprietário recuperada após aquisição do lock da amostra.",
+                            mensagem="Execução sem proprietário recuperada após aquisição do lock de coleta.",
                         )
                     )
             self.execution_id = self.connection.scalar(
@@ -193,6 +203,96 @@ class CollectionStore:
                 )
                 .returning(s.coleta_execucao.c.id)
             )
+            if initial_tasks is not None:
+                if origin is None:
+                    self.enqueue(initial_tasks)
+                else:
+                    item = s.coleta_item
+                    fields = ("recurso", "chave_recurso", "parametros", "chave_tarefa")
+                    self.connection.execute(
+                        item.insert().from_select(
+                            ("execucao_id", "origem_item_id", *fields),
+                            sa.select(
+                                sa.literal(self.execution_id), item.c.id,
+                                *(item.c[field] for field in fields),
+                            )
+                            .where(item.c.execucao_id == origin, item.c.status != "sucesso")
+                            .order_by(item.c.id),
+                        )
+                    )
+
+    def enqueue(self, tasks):
+        """Persiste descobertas dentro da mesma transação que confirma o item."""
+        candidates = {}
+        for resource, target, params in tasks:
+            identity = (resource, str(target), params)
+            key = task_key(*identity)
+            if candidates.setdefault(key, identity) != identity:
+                raise CollectionError("chave_conflitante", "Chave de tarefa conflitante.")
+        if not candidates:
+            return
+
+        execution = s.coleta_execucao
+        lineage = (
+            sa.select(execution.c.id, execution.c.origem_execucao_id)
+            .where(execution.c.id == self.execution_id)
+            .cte(recursive=True)
+        )
+        lineage = lineage.union_all(
+            sa.select(execution.c.id, execution.c.origem_execucao_id)
+            .join(lineage, execution.c.id == lineage.c.origem_execucao_id)
+        )
+        item = s.coleta_item
+        existing = self.connection.execute(
+            sa.select(
+                item.c.chave_tarefa, item.c.recurso, item.c.chave_recurso, item.c.parametros,
+            )
+            .join(lineage, item.c.execucao_id == lineage.c.id)
+            .where(item.c.chave_tarefa.in_(list(candidates)))
+            .distinct()
+        )
+        present = set()
+        for key, resource, target, params in existing:
+            if candidates[key] != (resource, target, params):
+                raise CollectionError("chave_conflitante", "Chave de tarefa conflitante.")
+            present.add(key)
+        new = [
+            {
+                "execucao_id": self.execution_id,
+                "recurso": resource,
+                "chave_recurso": target,
+                "parametros": params,
+                "chave_tarefa": key,
+            }
+            for key, (resource, target, params) in candidates.items()
+            if key not in present
+        ]
+        if new:
+            self.connection.execute(item.insert(), new)
+
+    def pending(self):
+        item = s.coleta_item
+        priority = sa.case(
+            (item.c.recurso == "descobrir_legislatura", 0),
+            (item.c.recurso.like("historico_%"), 1),
+            else_=2,
+        )
+        while True:
+            with self.connection.begin():
+                batch = self.connection.execute(
+                    sa.select(
+                        item.c.id, item.c.recurso, item.c.chave_recurso, item.c.parametros,
+                    )
+                    .where(item.c.execucao_id == self.execution_id, item.c.status == "pendente")
+                    .order_by(priority, item.c.id)
+                    .limit(100)
+                ).all()
+            if not batch:
+                return
+            for work in batch:
+                yield work
+                if work.recurso.startswith("descobrir_"):
+                    break
 
     def plan(self, tasks, origin=None):
         result = []
@@ -226,7 +326,7 @@ class CollectionStore:
                     )
                     .returning(s.coleta_item.c.id)
                 )
-                result.append((item_id, resource, target))
+                result.append((item_id, resource, target, params))
         return result
 
     def start_item(self, item_id):
@@ -283,15 +383,20 @@ class CollectionStore:
 
     def request_end(self, identifier, **values):
         self.assert_owner()
+        request = s.coleta_requisicao
+        update = (
+            request.update()
+            .where(request.c.id == identifier, request.c.item_id == self.item_id)
+            .values(finalizado_em=sa.func.clock_timestamp(), **values)
+        )
         with self.connection.begin():
-            self.connection.execute(
-                s.coleta_requisicao.update()
-                .where(
-                    s.coleta_requisicao.c.id == identifier,
-                    s.coleta_requisicao.c.item_id == self.item_id,
-                )
-                .values(finalizado_em=sa.func.clock_timestamp(), **values)
-            )
+            if self.cooldowns is None or values.get("status_http") not in (429, 503):
+                self.connection.execute(update)
+                return
+            url, finished = self.connection.execute(
+                update.returning(request.c.url, request.c.finalizado_em)
+            ).one()
+        self.cooldowns[url] = (values.get("cabecalhos_resposta"), finished)
 
     def occurrence(
         self,
@@ -329,19 +434,20 @@ class CollectionStore:
             )
 
     def cooldown(self, url):
-        with self.connection.begin():
-            return self.connection.execute(
-                sa.select(
-                    s.coleta_requisicao.c.cabecalhos_resposta,
-                    s.coleta_requisicao.c.finalizado_em,
+        if self.cooldowns is None:
+            request = s.coleta_requisicao
+            # O lock global garante que só esta sessão registre novas respostas.
+            # Ler o histórico de rate limit uma vez evita varrer a auditoria a cada GET.
+            with self.connection.begin():
+                history = self.connection.execute(
+                    sa.select(
+                        request.c.url, request.c.cabecalhos_resposta, request.c.finalizado_em,
+                    )
+                    .where(request.c.status_http.in_((429, 503)))
+                    .order_by(request.c.id)
                 )
-                .where(
-                    s.coleta_requisicao.c.url == url,
-                    s.coleta_requisicao.c.status_http.in_([429, 503]),
-                )
-                .order_by(s.coleta_requisicao.c.id.desc())
-                .limit(1)
-            ).first()
+                self.cooldowns = {uri: (headers, finished) for uri, headers, finished in history}
+        return self.cooldowns.get(url)
 
     def publish(self, bundle):
         self.assert_owner()
@@ -425,6 +531,7 @@ class CollectionStore:
                     counts[
                         "registros_atualizados" if previous else "registros_inseridos"
                     ] += 1
+            self.enqueue(bundle.tasks)
             if self.request_ids:
                 self.connection.execute(
                     s.coleta_requisicao.update()

@@ -273,20 +273,21 @@ def main(argv=None):
         description="Operação manual do banco dedicado do Radar"
     )
     parser.add_argument(
-        "operation", choices=["provisionar", "migrar", "verificar", "coletar"]
+        "operation", choices=["provisionar", "migrar", "verificar", "coletar", "historico"]
     )
     args, extra = parser.parse_known_args(argv)
-    if args.operation != "coletar" and extra:
+    if args.operation not in {"coletar", "historico"} and extra:
         parser.error("Argumentos adicionais não são aceitos para esta operação.")
     engine = None
     try:
-        if args.operation == "coletar":
+        if args.operation in {"coletar", "historico"}:
             from main import main as collect
 
             os.environ["DATABASE_URL"] = connection_url("collector").render_as_string(
                 hide_password=False
             )
-            return collect(["amostra", *extra])
+            mode = "amostra" if args.operation == "coletar" else "historico"
+            return collect([mode, *extra])
         kind = {
             "provisionar": "admin",
             "migrar": "migration",

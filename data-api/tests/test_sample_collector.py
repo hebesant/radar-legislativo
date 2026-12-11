@@ -4,7 +4,7 @@ import asyncio
 import os
 import unittest
 from copy import deepcopy
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
@@ -16,6 +16,7 @@ from radar_data import schema as s
 from radar_data.camara import CamaraClient, retry_at
 from radar_data.collection_store import SAMPLE_LOCK, CollectionStore
 from radar_data.database import create_database_engine, database_url
+from radar_data.historical import HistoricalScope, month_windows
 from radar_data.identity import (
     API_ROOT,
     CollectionError,
@@ -24,7 +25,7 @@ from radar_data.identity import (
     task_key,
     timestamp,
 )
-from radar_data.sample import SampleConfig, run_sample
+from radar_data.sample import SampleConfig, run_collection, run_sample
 
 TEST_URL = os.environ.get("RADAR_TEST_DATABASE_URL")
 PROJECT = Path(__file__).resolve().parents[1]
@@ -175,6 +176,17 @@ class FixtureAPI:
 
 
 class SourceIdentityTests(unittest.TestCase):
+    def test_month_windows_respect_civil_dates_and_leap_year(self):
+        self.assertEqual(
+            list(month_windows(date(2019, 12, 30), date(2020, 3, 2))),
+            [
+                (date(2019, 12, 30), date(2019, 12, 31)),
+                (date(2020, 1, 1), date(2020, 1, 31)),
+                (date(2020, 2, 1), date(2020, 2, 29)),
+                (date(2020, 3, 1), date(2020, 3, 2)),
+            ],
+        )
+
     def test_retry_after_accepts_seconds_dates_and_rejects_overflow(self):
         received = datetime(2024, 6, 25, tzinfo=UTC)
         self.assertEqual(retry_at("120", received), received + timedelta(seconds=120))
@@ -253,6 +265,59 @@ class SamplePostgreSQLTests(unittest.TestCase):
     def rows(self, table):
         with self.engine.connect() as connection:
             return list(connection.execute(sa.select(table)).mappings())
+
+    def test_historical_discovery_resumes_whole_window_and_publishes_dependencies(self):
+        self.source.rows["deputados"] = [{"id": 70}, {"id": 70}]
+        self.source.rows["votacoes"] = [{"id": "20-1", "data": "2024-06-25"}]
+        self.source.rows["votacoes/20-1"]["proposicoesAfetadas"].append({"id": 13})
+        for target in (12, 13):
+            self.source.rows[f"proposicoes/{target}"] = self.source.proposition(target, 2024)
+            for endpoint in ("autores", "temas", "tramitacoes", "relacionadas"):
+                self.source.rows[f"proposicoes/{target}/{endpoint}"] = []
+
+        def proposals(request):
+            page = int(request.url.params["pagina"])
+            links = [{"rel": "self", "href": str(request.url)}]
+            if "dataApresentacaoInicio" in request.url.params:
+                data = [{"id": 10 if page == 1 else 12, "siglaTipo": "PL"}]
+                second = str(request.url.copy_set_param("pagina", 2))
+                links.append({"rel": "last", "href": second})
+                if page == 1:
+                    links.append({"rel": "next", "href": second})
+            else:
+                data = [{"id": 10, "siglaTipo": "PL"}]
+            return httpx.Response(200, json={"dados": data, "links": links})
+
+        self.source.overrides["proposicoes"] = proposals
+        scope = HistoricalScope((57,), ("PL",), date(2024, 6, 1), date(2024, 6, 30))
+
+        def historical(config, requested_scope, origin=None):
+            return asyncio.run(run_collection(
+                self.engine, config, historical=requested_scope,
+                transport=httpx.MockTransport(self.source), origin=origin,
+            ))
+
+        first = historical(SampleConfig(interval=0, max_requests=6), scope)
+        self.assertEqual(first["status"], "interrompida")
+        self.assertFalse(any(row["recurso"] == "historico_proposicao" for row in self.rows(s.coleta_item)))
+        result = historical(SampleConfig(interval=0), HistoricalScope(), first["execucao_id"])
+        self.assertEqual(result["status"], "sucesso")
+        executions = sorted(self.rows(s.coleta_execucao), key=lambda row: row["id"])
+        self.assertFalse(executions[0]["descoberta_concluida"])
+        self.assertTrue(executions[1]["descoberta_concluida"])
+        self.assertEqual(executions[1]["parametros"]["escopo"], scope.parameters())
+        self.assertEqual(sorted(row["id"] for row in self.rows(s.proposicao)), [10, 11, 12, 13])
+        self.assertEqual(len(self.rows(s.voto)), 3)
+        self.assertEqual(len(self.rows(s.parlamentar_legislatura)), 2)
+        detail = [row["chave_recurso"] for row in self.rows(s.coleta_item)
+                  if row["recurso"] == "historico_proposicao"]
+        self.assertCountEqual(detail, ["10", "12", "13"])
+        self.assertEqual(sum("legislaturas/57" in url for url in self.source.calls), 2)
+        pages = [httpx.URL(url).params["pagina"] for url in self.source.calls
+                 if "dataApresentacaoInicio" in url]
+        self.assertEqual(pages, ["1", "1", "2"])
+        with self.assertRaisesRegex(CollectionError, "já foi retomada"):
+            historical(SampleConfig(interval=0), scope, first["execucao_id"])
 
     def test_complete_sample_and_second_run_are_idempotent(self):
         result = self.run_sample()

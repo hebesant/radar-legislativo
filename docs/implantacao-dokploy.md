@@ -91,12 +91,18 @@ A migration Django só cria/altera suas tabelas na área `radar_app`; o comando
 `migrar_implantacao` protege ao final o histórico `django_migrations` contra
 escrita da API. O provisionamento preserva essa proteção ao ser reaplicado.
 
-No terminal do contêiner `coletor`, verificar e iniciar a amostra:
+No terminal do contêiner `coletor`, verificar e iniciar a carga histórica de produção:
 
 ```bash
 /opt/venv/bin/python -m radar_data.deployment verificar
-/opt/venv/bin/python -m radar_data.deployment coletar
+/opt/venv/bin/python -m radar_data.deployment historico
 ```
+
+A carga padrão cobre as legislaturas 55 a 57 até a data de corte, com PL, PLP,
+PEC, MPV e votações de todos os órgãos. Se o resultado indicar interrupção por
+orçamento, retomar com `historico --retomar ID_DA_EXECUCAO`, usando o ID mais
+recente. O [guia do coletor](../data-api/README.md#carregar-o-recorte-de-produção)
+descreve como ajustar o recorte e consultar os resultados.
 
 No terminal do contêiner **backend**, criar o administrador Django:
 

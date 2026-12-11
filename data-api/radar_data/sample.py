@@ -1,4 +1,4 @@
-"""Carga manual e limitada para desenvolvimento; não é a carga histórica completa."""
+"""Execução sequencial da amostra e da coleta histórica."""
 
 import asyncio
 import hashlib
@@ -15,6 +15,7 @@ import sqlalchemy as sa
 from radar_data import schema as s
 from radar_data.camara import CamaraClient
 from radar_data.collection_store import CollectionStore
+from radar_data.historical import PROFILE, HistoricalScope
 from radar_data.identity import CollectionError
 from radar_data.sample_data import SampleData
 
@@ -45,11 +46,11 @@ class SampleConfig:
             or self.max_targets < 1
         ):
             raise ValueError(
-                "Limites da amostra devem ser positivos; intervalo pode ser zero nos testes."
+                "Limites da coleta devem ser positivos; intervalo pode ser zero nos testes."
             )
 
 
-def collector_version():
+def collector_version(profile="amostra-v1"):
     root = Path(__file__).resolve().parent
     digest = hashlib.sha256()
     for path in sorted(root.glob("*.py")):
@@ -58,7 +59,7 @@ def collector_version():
     lock = root.parent / "uv.lock"
     if lock.exists():
         digest.update(lock.read_bytes())
-    return "amostra-v1:sha256:" + digest.hexdigest()
+    return f"{profile}:sha256:" + digest.hexdigest()
 
 
 async def heartbeat(engine, store, interval):
@@ -87,12 +88,16 @@ async def heartbeat(engine, store, interval):
 
 
 async def run_sample(engine, config=None, *, transport=None, origin=None):
-    config = config or SampleConfig()
+    return await run_collection(
+        engine, config or SampleConfig(), transport=transport, origin=origin,
+    )
+
+
+async def run_collection(engine, config, *, historical=None, transport=None, origin=None):
+    profile = PROFILE if historical is not None else "amostra-v1"
     parameters = {
-        "perfil": "amostra-v1",
-        "escopo": asdict(config),
+        "perfil": profile,
         "limite_expansao": "dependencias_diretas_e_cadastros",
-        "data_corte": None,
     }
     known, targets = set(), set()
     with engine.connect() as connection:
@@ -107,34 +112,52 @@ async def run_sample(engine, config=None, *, transport=None, origin=None):
                             s.coleta_execucao.c.id == origin
                         )
                     )
-                if not old or old.get("perfil") != "amostra-v1":
+                if not old or old.get("perfil") != profile:
                     raise CollectionError(
                         "origem_invalida",
-                        "Execução de origem da amostra não encontrada.",
+                        "Execução de origem não encontrada para este perfil de coleta.",
                     )
                 old_config = old["escopo"]
-                config = replace(
-                    config,
-                    propositions=tuple(old_config["propositions"]),
-                    votings=tuple(old_config["votings"]),
-                    legislatures=tuple(old_config["legislatures"]),
-                )
-                parameters["escopo"] = asdict(config)
+                if historical is not None:
+                    historical = HistoricalScope.from_parameters(old_config)
+                else:
+                    config = replace(
+                        config,
+                        propositions=tuple(old_config["propositions"]),
+                        votings=tuple(old_config["votings"]),
+                        legislatures=tuple(old_config["legislatures"]),
+                    )
             with connection.begin():
-                parameters["data_corte"] = connection.scalar(
-                    sa.select(sa.func.clock_timestamp())
-                ).isoformat()
-            store.start_execution(parameters, collector_version(), origin)
-            tasks = [("legislatura", v) for v in config.legislatures]
-            tasks += [("amostra_proposicao", v) for v in config.propositions]
-            tasks += [("amostra_votacao", v) for v in config.votings]
-            plan = store.plan(tasks, origin)
-            if not plan:
-                store.occurrence(
-                    "escopo_vazio_validado",
-                    "Nenhum item pendente no recorte da amostra.",
-                    level="informacao",
+                clock = sa.func.clock_timestamp()
+                now, today = connection.execute(
+                    sa.select(
+                        clock, sa.cast(sa.func.timezone("America/Sao_Paulo", clock), sa.Date),
+                    )
+                ).one()
+            if historical is not None:
+                historical = historical.with_cutoff(today)
+                parameters["escopo"] = historical.parameters()
+                parameters["data_corte"] = historical.end.isoformat()
+                parameters["limites"] = {
+                    "requisicoes": config.max_requests,
+                    "segundos": config.max_seconds,
+                    "alvos": config.max_targets,
+                    "intervalo_segundos": config.interval,
+                }
+                store.start_execution(
+                    parameters, collector_version(profile), origin,
+                    initial_tasks=historical.initial_tasks(),
                 )
+                plan = store.pending()
+            else:
+                parameters["escopo"] = asdict(config)
+                parameters["data_corte"] = now.isoformat()
+                store.start_execution(parameters, collector_version(), origin)
+                tasks = [("legislatura", v) for v in config.legislatures]
+                tasks += [("amostra_proposicao", v) for v in config.propositions]
+                tasks += [("amostra_votacao", v) for v in config.votings]
+                plan = store.plan(tasks, origin)
+            LOG.info("execucao=%s perfil=%s iniciada", store.execution_id, profile)
             beating = asyncio.create_task(
                 heartbeat(engine, store, config.heartbeat_seconds)
             )
@@ -155,7 +178,9 @@ async def run_sample(engine, config=None, *, transport=None, origin=None):
                     max_requests=config.max_requests,
                     max_seconds=config.max_seconds,
                 )
-                for identifier, resource, target in plan:
+                processed = False
+                for identifier, resource, target, params in plan:
+                    processed = True
                     if beating.done():
                         beating.result()
                     store.start_item(identifier)
@@ -173,7 +198,9 @@ async def run_sample(engine, config=None, *, transport=None, origin=None):
                         max_targets=config.max_targets,
                     )
                     try:
-                        if resource == "legislatura":
+                        if historical is not None:
+                            await historical.process(store, builder, resource, target, params)
+                        elif resource == "legislatura":
                             await builder.legislature(target)
                         elif resource == "amostra_proposicao":
                             await builder.proposition_bundle(target)
@@ -215,6 +242,12 @@ async def run_sample(engine, config=None, *, transport=None, origin=None):
                             store.execution_id,
                             identifier,
                         )
+                if not processed:
+                    store.occurrence(
+                        "escopo_vazio_validado",
+                        "Nenhum item pendente no recorte solicitado.",
+                        level="informacao",
+                    )
             return store.finish(interrupted=interrupted)
         finally:
             if beating:

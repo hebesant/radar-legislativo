@@ -1,11 +1,10 @@
 # Dados e coleta — Radar Legislativo
 
 O esquema PostgreSQL aprovado está implementado em SQLAlchemy Core e migrations
-Alembic. O comando manual `amostra` coleta um conjunto limitado da API da Câmara,
-com auditoria HTTP, publicação atômica e retomada explícita. A descoberta histórica
-completa e o agendamento continuam pendentes. A configuração de implantação e
-as permissões por conta estão preparadas e testadas localmente; a aplicação na
-VPS continua pendente. Consulte o [guia completo Dokploy](../docs/implantacao-dokploy.md)
+Alembic. Os comandos manuais `historico` e `amostra` coletam dados da Câmara com
+auditoria HTTP, publicação atômica e retomada explícita. O primeiro usa o recorte
+de produção e o segundo carrega dados para desenvolvimento. Consulte o
+[guia completo Dokploy](../docs/implantacao-dokploy.md)
 e o [detalhamento dos dados](../docs/dados-coleta/implantacao-dokploy.md).
 
 - [Decisões de modelagem e operação](../docs/dados-coleta/decisoes-modelo-e-coleta.md).
@@ -41,6 +40,48 @@ O módulo `radar_data.deployment` possui comandos explícitos para provisionar
 contas e aplicar migrations com grants na implantação dedicada. Use uma
 conta apropriada à implantação, conforme a divisão de responsabilidades aprovada.
 Não iniciar o coletor com a conta privilegiada de migrations.
+
+## Carregar o recorte de produção
+
+Depois das migrations, execute com a conta do coletor:
+
+```bash
+uv run --locked python main.py historico
+```
+
+O padrão inclui as legislaturas 55, 56 e 57. Busca parlamentares e seus históricos,
+descobre PL, PLP, PEC e MPV por apresentação e por atividade, e busca votações
+de todos os órgãos e seus votos. A coleta inclui proposições dos tipos escolhidos
+encontradas nos objetos ou efeitos das votações. Proposições relacionadas e de
+outros tipos recebem os detalhes necessários para preservar os vínculos com a
+fonte. Partidos e temas são preenchidos conforme as referências encontradas.
+
+A descoberta usa janelas mensais delimitadas pelas legislaturas e pela data de
+corte em Brasília. É possível carregar uma faixa menor. Os filtros de datas
+limitam as buscas de proposições e votações. A listagem de parlamentares continua
+por legislatura e os detalhes podem conter registros de fora da janela, conforme
+os vínculos da fonte.
+
+```bash
+uv run --locked python main.py historico --legislaturas 57 --inicio 2024-06-01 --fim 2024-06-30
+```
+
+Uma rodada faz uma requisição por vez, com intervalo de pelo menos um segundo,
+até 5.000 tentativas, duas horas ou 10.000 alvos distintos por padrão. O resultado
+JSON informa `execucao_id`, `status`, `itens` e `sucessos`. A carga inicial pode
+exigir várias rodadas. Após uma interrupção ou correção de uma falha, retome pelo
+ID da rodada mais recente para manter a mesma data de corte e continuar pelos
+itens pendentes. Cada item incompleto volta a partir da primeira página.
+
+```bash
+uv run --locked python main.py historico --retomar ID_DA_EXECUCAO
+```
+
+`sucesso` indica que a descoberta e a publicação terminaram para o recorte
+registrado e os resultados disponíveis na fonte. A API pode omitir registros
+históricos, mesmo quando todas as páginas são percorridas. Para atualizar uma
+faixa já carregada, inicie uma nova execução com as datas desejadas. A execução
+é manual no contêiner `coletor` pelo comando `python -m radar_data.deployment historico`.
 
 ## Coletar a primeira amostra
 
@@ -164,10 +205,9 @@ migration antiga: cada revisão deve continuar reproduzível por si só.
 
 `alembic check` não detecta todas as alterações possíveis, especialmente mudanças
 em expressões de `CHECK`. As restrições precisam de revisão e testes próprios.
-O modo amostra implementa seus próprios estados, propriedade, retomada e vínculos
-de auditoria. FKs simples não garantem todas as invariantes cruzadas; o SQLAlchemy
-Core continua permitindo SQL direto. Um executor geral, estados para tarefas
-paralelas e proteções adicionais por migration continuam como trabalho futuro.
+Os modos de coleta compartilham estados, propriedade, retomada e vínculos de
+auditoria. FKs simples não garantem todas as invariantes cruzadas; o SQLAlchemy
+Core continua permitindo SQL direto.
 
 Para inspecionar o SQL sem conectar ao banco:
 
@@ -219,8 +259,7 @@ uv sync --locked
 
 ## Próximo passo
 
-Aplicar na VPS a [configuração preparada](../docs/dados-coleta/implantacao-dokploy.md),
-validar rede/permissões e disponibilizar o acesso necessário ao grupo; depois
-ampliar a descoberta para o recorte histórico aprovado. A carga
-real de validação usa banco temporário, sem alterar o banco do grupo ou a VPS.
+Aplicar na VPS a [configuração preparada](../docs/implantacao-dokploy.md),
+validar rede e permissões e executar o recorte histórico aprovado. A carga de
+validação usa um banco temporário.
 Backups, retenção e monitoramento detalhados permanecem adiados, conforme 8.3.

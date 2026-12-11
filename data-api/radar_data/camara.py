@@ -1,4 +1,4 @@
-"""HTTP sequencial, respostas auditadas, paginação e limites do modo amostra."""
+"""HTTP sequencial, respostas auditadas, paginação e limites da coleta."""
 
 import asyncio
 import json
@@ -204,21 +204,46 @@ class CamaraClient:
             return object_value(payload, "resposta")
         raise AssertionError("Número de tentativas inválido.")
 
-    async def fetch(self, path, *, many=False, paginated=False):
+    async def fetch(self, path, *, many=False, filters=None):
         url = API_ROOT + path
-        if paginated:
-            url += "?" + urlencode(
-                {"itens": 100, "pagina": 1, "ordenarPor": "id", "ordem": "ASC"}
-            )
+        if filters is not None:
+            query = {
+                **filters, "itens": 100, "pagina": 1, "ordenarPor": "id", "ordem": "ASC",
+            }
+            url += "?" + urlencode(query)
+        paginated = filters is not None
         initial = urlsplit(url)
-        filters = {
+        scope = {
             k: v
             for k, v in parse_qs(initial.query).items()
-            if k not in {"pagina", "itens"}
+            if k != "pagina" and (paginated or k != "itens")
         }
         visited = set()
         page_bodies = set()
         rows = []
+        page = 1
+        last_page = None
+
+        def page_link(href):
+            if not isinstance(href, str):
+                raise CollectionError("paginacao_invalida", "Link de página inválido.")
+            destination = urljoin(url, href)
+            self.validate_url(destination)
+            parsed = urlsplit(destination)
+            query = parse_qs(parsed.query)
+            number = query.pop("pagina", [])
+            if not paginated:
+                query.pop("itens", None)
+            if parsed.path != initial.path or query != scope:
+                raise CollectionError(
+                    "filtro_alterado", "Link de paginação altera o recurso ou os filtros."
+                )
+            if paginated and (
+                len(number) != 1 or not number[0].isascii() or not number[0].isdigit()
+            ):
+                raise CollectionError("paginacao_invalida", "Número da página inválido.")
+            return destination, int(number[0]) if paginated else None
+
         while True:
             if url in visited:
                 raise CollectionError(
@@ -250,6 +275,32 @@ class CamaraClient:
                 )
             if not many:
                 return data
+            if paginated:
+                for relation in ("self", "last"):
+                    matching = [
+                        link.get("href") for link in links if link.get("rel") == relation
+                    ]
+                    if len(matching) > 1:
+                        raise CollectionError("paginacao_invalida", "Link de paginação ambíguo.")
+                    if not matching:
+                        continue
+                    _, linked = page_link(matching[0])
+                    if relation == "self" and linked != page:
+                        raise CollectionError("paginacao_invalida", "Resposta de outra página.")
+                    if relation == "last":
+                        if linked < page or last_page not in (None, linked):
+                            raise CollectionError(
+                                "paginacao_instavel", "Última página mudou durante a consulta."
+                            )
+                        last_page = linked
+                if last_page is not None and bool(next_links) != (page < last_page):
+                    raise CollectionError(
+                        "paginacao_incompleta", "Links não confirmam a conclusão da listagem."
+                    )
+                if not next_links and last_page is None and len(data) >= 100:
+                    raise CollectionError(
+                        "paginacao_incompleta", "Página cheia sem indicador de término."
+                    )
             digest = canonical(data)
             if data and digest in page_bodies:
                 raise CollectionError(
@@ -261,20 +312,14 @@ class CamaraClient:
                 # Adaptadores abaixo usam endpoints conhecidos sem paginação ou
                 # listagens que fornecem links. Nunca usar somente len(data).
                 return rows
-            if not data or not isinstance(next_links[0], str):
+            if not data:
                 raise CollectionError(
                     "paginacao_invalida", "Próxima página sem progresso."
                 )
-            next_url = urljoin(url, next_links[0])
-            self.validate_url(next_url)
-            parsed = urlsplit(next_url)
-            next_filters = {
-                k: v
-                for k, v in parse_qs(parsed.query).items()
-                if k not in {"pagina", "itens"}
-            }
-            if parsed.path != initial.path or next_filters != filters:
+            next_url, number = page_link(next_links[0])
+            if paginated and number != page + 1:
                 raise CollectionError(
-                    "filtro_alterado", "Próxima página altera o recurso ou os filtros."
+                    "paginacao_incompleta", "Link salta ou repete uma página."
                 )
             url = next_url
+            page += 1
